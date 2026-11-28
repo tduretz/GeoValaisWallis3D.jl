@@ -28,6 +28,7 @@ const SEC_B = (name = "B", N = 1120.0)          # W–E along the Rhône valley 
 const PHCOLS = ["#ffffff", "#e9c46a", "#8fb8de", "#c0504d", "#7f6a93", "#3d5a40", "#2a9d8f"]
 const PHNAMES = ["air", "Quaternary", "consolidated sediments", "upper crust", "lower crust", "mantle", "Adriatic mantle"]
 const PHCM = cgrad(PHCOLS, 7, categorical = true)
+const PH9NAMES = [PHNAMES; "glacier ice"; "lake water"]
 # the meshed surfaces: label and line colour
 const SURF = (topography = ("topography", :black), fine_base = ("base of the 25 m layer", "#6b6b6b"),
               base_cs = ("base of consolidated sediments", "#1f4e79"), conrad = ("Conrad", "#7a1f1f"),
@@ -750,6 +751,38 @@ if "morcles" in WHICH
     savefig("morcles", fig)
 end
 
+# The Morcles section (Thornton et al. 2018) extended below the model with the regional model, and the hypocentres within
+# `w` km: a 2D curvilinear mesh from the topography (50 m) to `zbot`; the Morcles formation where the voxel model has one,
+# otherwise the phase of the regional model (`maps`) at the same depth below the topography (its columns are coarser).
+# Codes: 1:n Morcles formations, n + 1 + p the regional phase p.
+function morcles_deep_section(maps; zbot = -3.0, dz = 0.05, w = 2.0)
+    m = read_morcles(); n = length(MORCLES_UNITS)
+    jc = argmin(abs.(m.y .- (m.y[1] + m.y[end]) / 2)); yc = m.y[jc]
+    xt, yt, tt = fetch_topography(ValaisRegion((floor(m.x[1]), ceil(m.x[end])), (floor(yc) - 1, floor(yc) + 1), R.z); dx = 0.05)
+    jt = col_index(yt, yc)
+    topoline(e) = (i = clamp(searchsortedlast(xt, e), 1, length(xt) - 1); a = clamp((e - xt[i]) / (xt[i + 1] - xt[i]), 0, 1); (1 - a) * tt[i, jt] + a * tt[i + 1, jt])
+    xs = collect(m.x[1]:0.05:m.x[end])
+    M = curvilinear_grid(xs, yc, (topoline, zbot), (round(Int, (maximum(topoline.(xs)) - zbot) / dz),))
+    Z = M.z.val[:, 1, :]
+    jm = col_index(maps.y, yc)
+    U = zeros(size(Z))
+    for k in axes(Z, 2), i in eachindex(xs)
+        u = morcles_unit_at(m, xs[i], yc, Z[i, k] >= m.z[1] - 0.05 ? max(Z[i, k], m.z[1]) : Z[i, k])   # the model starts at its first voxel centre
+        if u > 0
+            U[i, k] = u
+        else
+            im = col_index(maps.x, xs[i]); tm = maps.interfaces.topo[im, jm]
+            U[i, k] = n + 1 + GeoValaisWallis3D._model_point(maps, im, jm, tm - (topoline(xs[i]) - Z[i, k]))[1]
+        end
+    end
+    S = fetch_seismicity()
+    q = findall((S.time .>= "1975") .& .!isnan.(S.z) .& (abs.(S.N .- yc) .< w) .& (xs[1] .<= S.E .<= xs[end]) .& (S.z .>= zbot))
+    morcols = [Makie.to_color("#9e6b5a"); [get(cgrad(:roma), (k - 1) / (n - 2)) for k in 1:n-1]]
+    light(c) = (k = Makie.to_color(c); RGBf(0.55 + 0.45k.r, 0.55 + 0.45k.g, 0.55 + 0.45k.b))
+    cm = cgrad([morcols; light.(PHCOLS); light("#bfe3f2"); light("#2f6db5")], n + 9, categorical = true)
+    return (; xs, Z, U, yc, n, cm, top = topoline.(xs), E = S.E[q], z = S.z[q], mag = S.mag[q], w, zbot)
+end
+
 # ------------------------------------------------------------------------------- showcase (one image, e.g. LinkedIn)
 if "showcase" in WHICH
     W = 1600
@@ -775,10 +808,26 @@ if "showcase" in WHICH
     # zoom on the mesh in the Rhône valley
     cap(fig[6, 1], "Terrain-following mesh at Sion: 25 m levels hold the Quaternary fill")
     zx = (2586.0, 2602.0); ix = findall(e -> zx[1] <= e <= zx[2], B.h)
-    axz = Axis(fig[7, 1], xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
+    gl = fig[7, 1] = GridLayout()
+    axz = Axis(gl[1, 1], xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
     curvheatmap!(axz, B.h[ix], B.Z[ix, :], Float64.(sq(B.F.Phases)[ix, :]), colormap = PHCM, colorrange = (-0.5, 6.5))
     meshlines!(axz, B.h[ix], B.Z[ix, :], maps.levels; every = 1, linewidth = 0.3)
     xlims!(axz, zx...); ylims!(axz, -1.2, 1.6)
+    # Nappe de Morcles (Thornton et al. 2018) on a 2D curvilinear mesh, the regional model below it, hypocentres
+    D = morcles_deep_section(maps)
+    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018) above the regional model, with $(length(D.E)) earthquakes within $(round(Int, D.w)) km")
+    axm = Axis(gl[3, 1], xlabel = "E (km)", ylabel = "z (km)", aspect = DataAspect(), xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
+    curvheatmap!(axm, D.xs, D.Z, D.U, colormap = D.cm, colorrange = (0.5, D.n + 9 + 0.5))
+    lines!(axm, D.xs, D.top, color = ink, linewidth = 1.2)
+    hlines!(axm, [0.0], color = (ink, 0.4), linestyle = :dash, linewidth = 1)
+    scatter!(axm, D.E, D.z, color = QUAKECOL, markersize = 4 .+ 3 .* max.(D.mag, 0), strokecolor = :black, strokewidth = 0.6)
+    xlims!(axm, extrema(D.xs)...); ylims!(axm, D.zbot, 3.3)
+    grp = [("crystalline basement", 1), ("Triassic–Jurassic", 6), ("Cretaceous", 12), ("Eocene–Oligocene", 17)]
+    regp = [p for p in 0:8 if count(==(D.n + 1 + p), D.U) > 0.01 * length(D.U)]      # regional phases that cover > 1 % of the panel
+    axislegend(axm, [[PolyElement(color = D.cm[k]) for (_, k) in grp]; [PolyElement(color = D.cm[D.n + 1 + p]) for p in regp];
+                     MarkerElement(marker = :circle, color = QUAKECOL, strokecolor = :black, strokewidth = 0.6, markersize = 12)],
+               [first.(grp); ["regional model: " * PH9NAMES[p + 1] for p in regp]; "earthquakes since 1975"], position = :lb, framevisible = true,
+               framecolor = (:white, 0), backgroundcolor = (:white, 0.85), labelsize = 17, rowgap = 0, padding = (6, 6, 4, 4))
     # gravity inversion
     dres = DRES
     zq = -16.0
@@ -799,12 +848,13 @@ if "showcase" in WHICH
     Colorbar(g[2, 1], hm, label = "Δρ (kg/m³)", vertical = false, flipaxis = false, width = Relative(0.8), labelsize = 22, ticklabelsize = 20)
 
     Label(fig[8, 1:2], "Data: swisstopo (swissALTIRegio, swissBEDROCK, swissBATHY3D, Tectonic Map 1:500 000, Gravimetric Atlas), 3D-ALPS (Spooner et al. 2019), " *
-                       "Spada et al. (2013), Grab et al. (2021), Swiss Seismological Service.    github.com/tduretz/GeoValaisWallis3D.jl",
+                       "Spada et al. (2013), Thornton et al. (2018), Grab et al. (2021), Swiss Seismological Service.    github.com/tduretz/GeoValaisWallis3D.jl",
           fontsize = 18, color = muted, halign = :left, justification = :left, tellwidth = false, word_wrap = true)
     colsize!(fig.layout, 1, Relative(0.55))
     cw = W - 72
     rowsize!(fig.layout, 4, Fixed(cw * fsz[2] / fsz[1]))
-    rowsize!(fig.layout, 7, Fixed(0.55cw * 0.62))
+    rowsize!(gl, 1, Fixed(0.55cw * 0.31))                                       # the Sion zoom, squeezed by 2
+    rowsize!(gl, 3, Fixed((0.55cw - 70) * (3.3 - D.zbot) / (D.xs[end] - D.xs[1])))
     rowgap!(fig.layout, 6)
     for r in (2, 5, 7); rowgap!(fig.layout, r, 18); end
     resize_to_layout!(fig)

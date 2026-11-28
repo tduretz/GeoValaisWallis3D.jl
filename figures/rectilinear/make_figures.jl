@@ -469,13 +469,32 @@ if "showcase" in WHICH
     jc = argmin(abs.(m.y .- (m.y[1] + m.y[end]) / 2))
     nU = length(MORCLES_UNITS)
     mcm = cgrad([Makie.to_color("#9e6b5a"); [get(cgrad(:roma), (k - 1) / (nU - 2)) for k in 1:nU-1]], nU, categorical = true)
-    cap(fig[9, 1:2], "Nappe de Morcles 3D geological model (Thornton et al. 2018), 18 formations: W–E section at N = $(round(m.y[jc], digits = 1)) km")
+    # below the Morcles model (sea level): the regional model at the same depth below the topography, and the hypocentres
+    zbot = -2.0; yc = m.y[jc]; jm = argmin(abs.(maps.y .- yc))
+    xt, yt, tt = fetch_topography(ValaisRegion((floor(m.x[1]), ceil(m.x[end])), (floor(yc) - 1, floor(yc) + 1), R.z); dx = 0.05)
+    jt = argmin(abs.(yt .- yc))
+    topoline(e) = (i = clamp(searchsortedlast(xt, e), 1, length(xt) - 1); a = clamp((e - xt[i]) / (xt[i + 1] - xt[i]), 0, 1); (1 - a) * tt[i, jt] + a * tt[i + 1, jt])
+    zr = collect(zbot + 0.025:0.05:m.z[1] - 0.025)
+    reg = [(im = argmin(abs.(maps.x .- e)); Float64(GeoValaisWallis3D._model_point(maps, im, jm, maps.interfaces.topo[im, jm] - (topoline(e) - z))[1]))
+           for e in m.x, z in zr]
+    light(c) = (k = Makie.to_color(c); RGBf(0.55 + 0.45k.r, 0.55 + 0.45k.g, 0.55 + 0.45k.b))
+    regcm = cgrad(light.(phcols), 7, categorical = true)
+    SM = fetch_seismicity()
+    kq = findall((SM.time .>= "1975") .& .!isnan.(SM.z) .& (abs.(SM.N .- yc) .< 2.0) .& (m.x[1] .<= SM.E .<= m.x[end]) .& (SM.z .>= zbot))
+    cap(fig[9, 1:2], "Nappe de Morcles 3D geological model (Thornton et al. 2018), 18 formations, above the regional model: W–E section at N = $(round(yc, digits = 1)) km, $(length(kq)) earthquakes within 2 km")
     axm = Axis(fig[10, 1:2], aspect = DataAspect(), xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22,
                xticklabelsize = 20, yticklabelsize = 20, xgridvisible = false, ygridvisible = false)
     heatmap!(axm, m.x, m.z, nanmask(m.unit[:, jc, :], m.unit[:, jc, :] .== 0), colormap = mcm, colorrange = (0.5, nU + 0.5))
-    xlims!(axm, extrema(m.x)...); ylims!(axm, 0, 2.8)
+    heatmap!(axm, m.x, zr, reg, colormap = regcm, colorrange = (-0.5, 6.5))
+    hlines!(axm, [0.0], color = (ink, 0.4), linestyle = :dash, linewidth = 1)
+    scatter!(axm, SM.E[kq], SM.z[kq], color = quakecol, markersize = 5 .+ 3 .* max.(SM.mag[kq], 0), strokecolor = :black, strokewidth = 0.6)
+    xlims!(axm, extrema(m.x)...); ylims!(axm, zbot, 2.8)
     grp = [("crystalline basement", 1), ("Triassic–Jurassic", 6), ("Cretaceous", 12), ("Eocene–Oligocene", 17)]
-    axislegend(axm, [PolyElement(color = mcm[k]) for (_, k) in grp], first.(grp), position = :lb, framevisible = true,
+    regp = [p for p in 1:6 if count(==(p), reg) > 0.02 * length(reg)]
+    axislegend(axm, [[PolyElement(color = mcm[k]) for (_, k) in grp]; [PolyElement(color = regcm[p + 1]) for p in regp];
+                     MarkerElement(marker = :circle, color = quakecol, strokecolor = :black, strokewidth = 0.6, markersize = 14)],
+               [first.(grp); ["regional model: " * ("Quaternary", "sedimentary nappes", "upper crust", "lower crust", "mantle", "Adriatic mantle")[p] for p in regp];
+                "earthquakes since 1975"], position = :lb, framevisible = true,
                framecolor = (:white, 0), backgroundcolor = (:white, 0.85), labelsize = 22, rowgap = 2, margin = (8, 8, 8, 8))
 
     Label(fig[11, 1:2], "Data: swisstopo (swissALTIRegio, swissBEDROCK, swissBATHY3D, Tectonic Map 1:500 000, Gravimetric Atlas), BAFU / CREALP, 3D-ALPS " *
@@ -485,7 +504,7 @@ if "showcase" in WHICH
     cw = W - 72                                   # content width (figure padding)
     rowsize!(fig.layout, 4, Fixed(cw * hsz[2] / hsz[1]))
     rowsize!(fig.layout, 7, Fixed(0.6cw * fsz[2] / fsz[1]))
-    rowsize!(fig.layout, 10, Fixed((cw - 70) * 2.8 / (m.x[end] - m.x[1]) + 60))
+    rowsize!(fig.layout, 10, Fixed((cw - 70) * (2.8 - zbot) / (m.x[end] - m.x[1]) + 60))
     rowgap!(fig.layout, 6)
     for r in (2, 4, 7, 9); rowgap!(fig.layout, r, 18); end
     resize_to_layout!(fig)
