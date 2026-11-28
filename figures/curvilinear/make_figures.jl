@@ -1,7 +1,7 @@
 # Figures of the model on the curvilinear mesh of GeophysicalModelGenerator (curvilinear_grid): the grid levels follow the
 # topography, the base of the consolidated sediments, the Conrad and the European Moho.
 #     julia --project=figures -t auto figures/curvilinear/make_figures.jl [figure ...]
-# Figures: overview mesh layers sections subsoil gravity density glaciers morcles showcase (default: all).
+# Figures: overview mesh layers sections subsoil gravity density glaciers seismicity morcles showcase (default: all).
 # Output: figures/curvilinear/*.jpg (needs ImageMagick). overview and showcase render their 3D panels with GLMakie (needs a
 # display). gravity and density use GMG voxel_grav on curvilinear grids; GVW_BACKEND=metal runs them on the Apple GPU
 # (Float32), otherwise on the CPU (Float64, slow). Their results are cached in data/output/curvilinear_*.jls (delete to rerun).
@@ -10,7 +10,7 @@ using GeoValaisWallis3D, CairoMakie, Statistics, Serialization
 
 const FIGDIR = @__DIR__
 mkpath(FIGDIR)
-const ALL = ["overview", "mesh", "layers", "sections", "subsoil", "gravity", "density", "glaciers", "morcles", "showcase"]
+const ALL = ["overview", "mesh", "layers", "sections", "subsoil", "gravity", "density", "glaciers", "seismicity", "morcles", "showcase"]
 const WHICH = isempty(ARGS) ? ALL : ARGS
 const R = valais_region()
 CairoMakie.activate!(type = "png", px_per_unit = 1.25)
@@ -28,6 +28,7 @@ const SEC_B = (name = "B", N = 1120.0)          # W–E along the Rhône valley 
 const PHCOLS = ["#ffffff", "#e9c46a", "#8fb8de", "#c0504d", "#7f6a93", "#3d5a40", "#2a9d8f"]
 const PHNAMES = ["air", "Quaternary", "consolidated sediments", "upper crust", "lower crust", "mantle", "Adriatic mantle"]
 const PHCM = cgrad(PHCOLS, 7, categorical = true)
+const PH9NAMES = [PHNAMES; "glacier ice"; "lake water"]
 # the meshed surfaces: label and line colour
 const SURF = (topography = ("topography", :black), fine_base = ("base of the 25 m layer", "#6b6b6b"),
               base_cs = ("base of consolidated sediments", "#1f4e79"), conrad = ("Conrad", "#7a1f1f"),
@@ -110,7 +111,7 @@ surflegend(levels; kw...) = ([LineElement(color = SURF[s][2], linewidth = 2, lin
                              [SURF[s][1] for s in keys(levels) if s != :bottom])
 
 # the model on the curvilinear mesh (250 m columns); built once, used by most figures
-const NEEDMAPS = any(in(WHICH), ["overview", "mesh", "layers", "sections", "subsoil", "showcase"])
+const NEEDMAPS = any(in(WHICH), ["overview", "mesh", "layers", "sections", "subsoil", "seismicity", "showcase"])
 const MAPS = NEEDMAPS ? valais_curvilinear_maps(R; dx = 0.25) : nothing
 col_index(v, a) = argmin(abs.(v .- a))
 section_A(maps; kw...) = (i = col_index(maps.x, SEC_A.E); (; i, h = maps.y, Z = maps.z[i, :, :], F = valais_model_block(maps, i:i, eachindex(maps.y); kw...)))
@@ -142,9 +143,35 @@ function imgaxis!(pos, f)
     image!(ax, img, interpolate = true)
     ax, size(img)
 end
+# glaciers, lakes and seismicity for the 3D panels: ice thickness and water depth on the 250 m columns, hypocentres since
+# 1975 (M ≥ 1, SED depths), historical earthquakes of Mw ≥ 5.5 (ECOS, no depth: drawn at the surface)
+const ICECOL, LAKECOL, QUAKECOL = "#f2f9ff", "#0d2a5c", "#ffd23f"
+function fence_extras(x, y)
+    _, _, tr = fetch_topography(R; dx = x[2] - x[1])
+    BW = ice_water_thickness(R, tr; dx = x[2] - x[1])
+    S = fetch_seismicity()
+    q = findall((S.time .>= "1975") .& .!isnan.(S.z) .& (S.mag .>= 1.0))
+    h = findall((S.time .< "1975") .& (S.mag .>= 5.5))
+    return (; ice = BW.ice, water = BW.water, S, q, h)
+end
+icecol(hs) = (c = Makie.to_color(ICECOL); RGBf(c.r * (0.72 + 0.3hs), c.g * (0.72 + 0.3hs), c.b * (0.72 + 0.3hs)))
+surfcol(base, ice, water, hs) = water > 0.002 ? shadecol(LAKECOL, hs) : ice > 0.01 ? icecol(hs) : base
+# hypocentres within `w` km of the two cut faces, projected onto them (face A: E = xa, N ≤ yb; face B: N = yb, E ≥ xa),
+# slightly in front; historical epicentres on the surface
+function quakes3d!(ax, X, topoat, xa, yb; w = 5.0, off = 0.4)
+    S = X.S
+    ka = filter(k -> abs(S.E[k] - xa) < w && S.N[k] <= yb, X.q)
+    kb = filter(k -> abs(S.N[k] - yb) < w && S.E[k] >= xa, X.q)
+    pts = [Point3f.(xa + off, S.N[ka], S.z[ka]); Point3f.(S.E[kb], yb - off, S.z[kb])]
+    m = [S.mag[ka]; S.mag[kb]]
+    scatter!(ax, pts, color = QUAKECOL, markersize = 2.5 .+ 2.2 .* m, strokecolor = (:black, 0.6), strokewidth = 0.5)
+    scatter!(ax, [Point3f(S.E[k], S.N[k], topoat(S.E[k], S.N[k]) + 1.0) for k in X.h], marker = :star5,
+             markersize = 7 .* S.mag[X.h] .- 18, color = :red, strokecolor = :black, strokewidth = 0.8)
+end
+
 # fence diagram of the curvilinear model: tectonic map on the relief (SE quadrant cut away), the phases on the two cut faces
-# with the mesh lines (every `every`-th level) and the meshed surfaces
-function render_fence(name, sz; every = 6, linesurf = true)
+# with the mesh lines (every `every`-th level) and the meshed surfaces; glaciers and lakes on the relief, hypocentres
+function render_fence(name, sz; every = 6, linesurf = true, extras = true)
     maps = MAPS
     x, y = maps.x, maps.y
     topo = maps.z[:, :, end]
@@ -158,9 +185,12 @@ function render_fence(name, sz; every = 6, linesurf = true)
     phrgba(p) = (c = Makie.to_color(PHCOLS[p + 1]); RGBAf(c.r, c.g, c.b, 1))
     zsurf = copy(topo); zsurf[(x .> x[ia]) .& (y' .< y[jb])] .= NaN
     srgb = [t.level2[I] > 0 ? shadecol(tcol[t.level2[I]], hs[I]) : grey(hs[I]) for I in CartesianIndices(topo)]
+    X = extras ? fence_extras(x, y) : nothing
+    extras && (srgb = [surfcol(srgb[I], X.ice[I], X.water[I], hs[I]) for I in CartesianIndices(topo)])
     render3d(name, sz, ax -> begin
         ax.aspect = (130, 95, 50); ax.azimuth = -0.33π; ax.elevation = 0.13π
         surface!(ax, x, y, zsurf, color = srgb, shading = NoShading)
+        extras && quakes3d!(ax, X, (e, n) -> topo[col_index(x, e), col_index(y, n)], x[ia], y[jb])
         nz = size(maps.z, 3)
         # face A (x = x[ia], south part), face B (y = y[jb], east part): the mesh nodes are the surface vertices
         surface!(ax, fill(x[ia], length(jA), nz), repeat(y[jA], 1, nz), A.Z[jA, :], color = phrgba.(A.F.Phases[1, jA, :]), shading = NoShading)
@@ -190,10 +220,14 @@ if "overview" in WHICH
           fontsize = 20, halign = :left, tellwidth = false)
     _, fsz = imgaxis!(fig[2, 1], fence)
     els, labs = surflegend((; base_cs = 0, conrad = 0, moho = 0))
-    Legend(fig[3, 1], [[PolyElement(color = PHCOLS[k]) for k in 2:6]; els], [PHNAMES[2:6]; labs], orientation = :horizontal,
-           framevisible = false, labelsize = 17, colgap = 12, nbanks = 2, tellwidth = false)
+    Legend(fig[3, 1], [[PolyElement(color = PHCOLS[k]) for k in 2:6]; els; PolyElement(color = ICECOL, strokecolor = :grey60, strokewidth = 0.5);
+                       PolyElement(color = LAKECOL); MarkerElement(marker = :circle, color = QUAKECOL, strokecolor = :black, strokewidth = 0.5, markersize = 12);
+                       MarkerElement(marker = :star5, color = :red, strokecolor = :black, strokewidth = 0.5, markersize = 16)],
+           [PHNAMES[2:6]; labs; "glaciers"; "lakes"; "hypocentres since 1975 within 5 km (M ≥ 1)"; "historical earthquakes Mw ≥ 5.5"], orientation = :horizontal,
+           framevisible = false, labelsize = 17, colgap = 12, nbanks = 3, tellwidth = false)
     Label(fig[4, 1], "Grid levels follow the topography, the base of the consolidated sediments, the Conrad and the European Moho; " *
-                     "the Quaternary fill lies in the top 1 km with 25 m spacing. Surface: tectonic map (swisstopo 1:500 000) on the relief.",
+                     "the Quaternary fill lies in the top 1 km with 25 m spacing. Surface: tectonic map (swisstopo 1:500 000) on the relief, glaciers " *
+                     "(Grab et al. 2021) and lakes (swissBATHY3D). Hypocentres: SED catalogue, within 5 km of the cut faces, projected onto them.",
           fontsize = 15, color = :grey30, halign = :left, justification = :left, word_wrap = true, tellwidth = false)
     rowsize!(fig.layout, 2, Fixed((1500 - 48) * fsz[2] / fsz[1]))
     resize_to_layout!(fig)
@@ -242,9 +276,10 @@ if "layers" in WHICH
     topo = Z[:, :, L.topography]
     moved(s) = abs.(Z[:, :, L[s]] .- maps.surfaces[s]) .> 1e-3
     wedge = nanmask(I.moho_ad, .!(I.moho_ad .> I.moho_eu))
+    LBW = ice_water_thickness(R, fetch_topography(R; dx = 0.25)[3]; dx = 0.25)
     fig = Figure(size = (1500, 760))
     panels = [
-        ("Mesh level $(L.topography): topography (swissALTIRegio)", topo, :batlowW, (0.3, 4.2), "elevation (km)", nothing),
+        ("Mesh level $(L.topography): topography (swissALTIRegio); glaciers, lakes", topo, :batlowW, (0.3, 4.2), "elevation (km)", nothing),
         ("Quaternary thickness (swissBEDROCK), in the 25 m layer", nanmask(1e3 .* I.quat_thickness, I.quat_thickness .<= 0.002), Reverse(:lapaz), (0, 600), "thickness (m)", nothing),
         ("Mesh level $(L.base_cs): base of consolidated sediments", Z[:, :, L.base_cs], :batlow, (-12, 3), "elevation (km)", :base_cs),
         ("Mesh level $(L.conrad): Conrad", Z[:, :, L.conrad], :batlow, (-35, -10), "elevation (km)", nothing),
@@ -259,6 +294,10 @@ if "layers" in WHICH
         hm = heatmap!(ax, x, y, A, colormap = cm, colorrange = cr, alpha = k == 1 ? 0.55 : 0.8, nan_color = :transparent)
         k >= 3 && contour!(ax, x, y, A, levels = range(cr..., step = k >= 5 ? 5 : 2.5), color = (:black, 0.5), linewidth = 0.6)
         isnothing(mv) || contour!(ax, x, y, Float64.(moved(mv)), levels = [0.5], color = :red, linewidth = 1.0)
+        if k <= 2       # glaciers (Grab et al. 2021) and lakes (swissBATHY3D)
+            contour!(ax, x, y, LBW.ice, levels = [0.01], color = :steelblue4, linewidth = 0.7)
+            contour!(ax, x, y, LBW.water, levels = [0.002], color = LAKECOL, linewidth = 1.2)
+        end
         places!(ax; names = false)
         limits_region!(ax)
         Colorbar(g[1, 2], hm, label = lab, height = Relative(0.7))
@@ -575,6 +614,96 @@ if "glaciers" in WHICH
     savefig("glaciers", fig)
 end
 
+# ------------------------------------------------------------------------------------------------ seismicity
+# SED earthquake catalogue (instrumental since 1975, ECOS historical events) and the focal mechanisms of Truttmann et al. (2023)
+if "seismicity" in WHICH
+    S = fetch_seismicity()
+    F = fetch_focal_mechanisms()
+    RL = read_relocations_truttmann2023()
+    instr = (S.time .>= "1975") .& .!isnan.(S.z)
+    hist = (S.time .< "1975") .& (S.mag .>= 4.5)
+    yr(t) = parse(Int, t[1:4]) + (parse(Int, t[6:7]) - 0.5) / 12
+    msize(m) = 2.0 + 2.2 * max(m, 0.0)^1.6
+    # phase of the model at each instrumental hypocentre (nearest column of the 250 m mesh)
+    maps = MAPS
+    phase_at(e, n, z) = (i = col_index(maps.x, e); j = col_index(maps.y, n); GeoValaisWallis3D._model_point(maps, i, j, z)[1])
+    ph = [phase_at(S.E[k], S.N[k], S.z[k]) for k in findall(instr)]
+    share(p) = round(100 * count(==(p), ph) / length(ph), digits = 1)
+    fig = Figure(size = (1500, 1300))
+    # map
+    g1 = fig[1, 1] = GridLayout()
+    xm, ym, tm = fetch_topography(R; dx = 0.1)
+    ax = mapaxis(g1[1, 1]; title = "SED catalogue: $(count(instr)) earthquakes since 1975 (depth), historical M ≥ 4.5 before 1975 (stars)")
+    shade!(ax, xm, ym, tm)
+    o = sortperm(S.mag[instr]); ii = findall(instr)[o]
+    sc = scatter!(ax, S.E[ii], S.N[ii], color = S.depth[ii], colormap = Reverse(:viridis), colorrange = (0, 15),
+                  markersize = msize.(S.mag[ii]), strokecolor = (:black, 0.4), strokewidth = 0.3)
+    hh = findall(hist)
+    scatter!(ax, S.E[hh], S.N[hh], marker = :star5, markersize = 3 .* S.mag[hh] .- 2, color = (:red, 0.6), strokecolor = :black, strokewidth = 0.6)
+    # one label per year: its largest event, if Mw ≥ 5.5
+    for y in unique(first.(S.time[hh], 4))
+        k = hh[findall(==(y), first.(S.time[hh], 4))]; k = k[argmax(S.mag[k])]
+        S.mag[k] >= 5.5 && text!(ax, S.E[k], S.N[k], text = "$(y) Mw $(S.mag[k])", offset = (7, -5), fontsize = 12,
+                                 glowcolor = (:white, 0.8), glowwidth = 2)
+    end
+    Z = (E = (2588.0, 2604.0), N = (1116.0, 1136.0))
+    lines!(ax, [Z.E[1], Z.E[2], Z.E[2], Z.E[1], Z.E[1]], [Z.N[1], Z.N[1], Z.N[2], Z.N[2], Z.N[1]], color = :black, linewidth = 1.2)
+    lines!(ax, [SEC_A.E, SEC_A.E], collect(R.N), color = :black, linestyle = :dash)
+    text!(ax, SEC_A.E, R.N[2], text = "A–A'", align = (:center, :bottom), offset = (0, 2))
+    places!(ax; names = false); limits_region!(ax)
+    Colorbar(g1[1, 2], sc, label = "depth (km)", height = Relative(0.7))
+    # zoom: relocations and focal mechanisms
+    g2 = fig[1, 2] = GridLayout()
+    ax = mapaxis(g2[1, 1]; title = "St-Léonard and Anzère sequences: $(length(RL.E)) relocations, $(length(F.E)) focal mechanisms (Truttmann et al. 2023)")
+    shade!(ax, xm, ym, tm)
+    for (s, c) in (("St-Léonard", "#c0504d"), ("Anzère", "#2a78d6"))
+        k = RL.sequence .== s
+        scatter!(ax, RL.E[k], RL.N[k], color = (c, 0.7), markersize = msize.(RL.mag[k]) .* 0.8, strokecolor = :black, strokewidth = 0.2, label = s)
+    end
+    # beachballs in rows above (Anzère) and below (St-Léonard) the clusters, with leader lines to the epicentres
+    for (loc, nrow0, dn) in (("Anzere", 1133.6, 1.5), ("St-Leonard", 1118.4, -1.5))
+        ks = findall(==(loc), F.locality); ks = ks[sortperm(F.E[ks])]
+        per = 9; d = (Z.E[2] - Z.E[1] - 1) / per
+        for (m, k) in enumerate(ks)
+            row, col = divrem(m - 1, per)
+            e0 = Z.E[1] + 1.0 + (col + 0.5 * (row % 2)) * d; n0 = nrow0 + row * dn
+            lines!(ax, [F.E[k], e0], [F.N[k], n0], color = (:black, 0.3), linewidth = 0.5)
+            bx, by, bp = beachball(F.strike1[k], F.dip1[k], F.rake1[k]; n = 41)
+            heatmap!(ax, e0 .+ 0.38d .* bx, n0 .+ 0.38d .* by, bp, colormap = [:white, loc == "Anzere" ? "#2a78d6" : "#c0504d"], colorrange = (0, 1), nan_color = :transparent)
+            lines!(ax, e0 .+ 0.38d .* cos.(range(0, 2π, 60)), n0 .+ 0.38d .* sin.(range(0, 2π, 60)), color = :black, linewidth = 0.6)
+        end
+    end
+    places!(ax); limits!(ax, Z.E..., Z.N...)
+    axislegend(ax, position = :lc, framevisible = true, labelsize = 11)
+    # section A–A' through the model with the hypocentres within 10 km
+    g3 = fig[2, 1:2] = GridLayout()
+    A = section_A(maps)
+    ax = Axis(g3[1, 1], title = "A–A' (E = $(maps.x[A.i]) km): model phases and hypocentres within 10 km (SED depths; z = −depth). " *
+                                "Hypocentres since 1975 in: Quaternary $(share(1)) %, consolidated sediments $(share(2)) %, upper crust $(share(3)) %, " *
+                                "lower crust $(share(4)) %", xlabel = "N (km)", ylabel = "elevation (km)", titlesize = 12)
+    curvheatmap!(ax, A.h, A.Z, Float64.(sq(A.F.Phases)), colormap = PHCM, colorrange = (-0.5, 6.5))
+    meshlines!(ax, A.h, A.Z, maps.levels; every = 1000, cols = 10^6)
+    k = findall(instr .& (abs.(S.E .- maps.x[A.i]) .< 10))
+    scatter!(ax, S.N[k], S.z[k], markersize = msize.(S.mag[k]) .* 0.8, color = (:black, 0.55), strokecolor = :white, strokewidth = 0.2)
+    kr = findall(abs.(RL.E .- maps.x[A.i]) .< 10)
+    scatter!(ax, RL.N[kr], RL.z[kr], markersize = 3, color = ifelse.(RL.sequence[kr] .== "Anzère", "#2a78d6", "#c0504d"))
+    ylims!(ax, -22, 4.5); xlims!(ax, R.N...)
+    els, labs = surflegend(maps.levels)
+    Legend(g3[1, 2], [[PolyElement(color = PHCOLS[k]) for k in 2:4]; els[1:end]], [PHNAMES[2:4]; labs[1:end]], framevisible = false, labelsize = 11)
+    # magnitude through time
+    g4 = fig[3, 1:2] = GridLayout()
+    ax = Axis(g4[1, 1], xlabel = "year", ylabel = "magnitude", title = "Magnitudes through time: ECOS historical events (Mw) and the instrumental catalogue (mostly ML)", titlesize = 12)
+    t = yr.(S.time)
+    scatter!(ax, t[.!hist .& (S.time .< "1975")], S.mag[.!hist .& (S.time .< "1975")], color = (:red, 0.35), markersize = 4)
+    scatter!(ax, t[hist], S.mag[hist], marker = :star5, color = (:red, 0.7), markersize = 10)
+    scatter!(ax, t[S.time .>= "1975"], S.mag[S.time .>= "1975"], color = (:black, 0.25), markersize = 2)
+    xlims!(ax, 1500, 2027)
+    rowsize!(fig.layout, 1, Relative(0.47)); rowsize!(fig.layout, 3, Relative(0.17))
+    Label(fig[0, 1:2], "Seismicity of the region: $(length(S.E)) earthquakes in the SED catalogue (since $(S.time[argmin(S.time)][1:4])), $(count(>=(4), S.mag)) of M ≥ 4; " *
+                       "largest $(S.time[argmax(S.mag)][1:4]) $(S.name[argmax(S.mag)]) Mw $(maximum(S.mag))", fontsize = 14)
+    savefig("seismicity", fig)
+end
+
 # ------------------------------------------------------------------------------------------------ Morcles
 # the Morcles voxel model (50 m) sampled on a 2D curvilinear mesh (GMG curvilinear_grid with one y) that follows the topography
 if "morcles" in WHICH
@@ -622,6 +751,38 @@ if "morcles" in WHICH
     savefig("morcles", fig)
 end
 
+# The Morcles section (Thornton et al. 2018) extended below the model with the regional model, and the hypocentres within
+# `w` km: a 2D curvilinear mesh from the topography (50 m) to `zbot`; the Morcles formation where the voxel model has one,
+# otherwise the phase of the regional model (`maps`) at the same depth below the topography (its columns are coarser).
+# Codes: 1:n Morcles formations, n + 1 + p the regional phase p.
+function morcles_deep_section(maps; zbot = -3.0, dz = 0.05, w = 2.0)
+    m = read_morcles(); n = length(MORCLES_UNITS)
+    jc = argmin(abs.(m.y .- (m.y[1] + m.y[end]) / 2)); yc = m.y[jc]
+    xt, yt, tt = fetch_topography(ValaisRegion((floor(m.x[1]), ceil(m.x[end])), (floor(yc) - 1, floor(yc) + 1), R.z); dx = 0.05)
+    jt = col_index(yt, yc)
+    topoline(e) = (i = clamp(searchsortedlast(xt, e), 1, length(xt) - 1); a = clamp((e - xt[i]) / (xt[i + 1] - xt[i]), 0, 1); (1 - a) * tt[i, jt] + a * tt[i + 1, jt])
+    xs = collect(m.x[1]:0.05:m.x[end])
+    M = curvilinear_grid(xs, yc, (topoline, zbot), (round(Int, (maximum(topoline.(xs)) - zbot) / dz),))
+    Z = M.z.val[:, 1, :]
+    jm = col_index(maps.y, yc)
+    U = zeros(size(Z))
+    for k in axes(Z, 2), i in eachindex(xs)
+        u = morcles_unit_at(m, xs[i], yc, Z[i, k] >= m.z[1] - 0.05 ? max(Z[i, k], m.z[1]) : Z[i, k])   # the model starts at its first voxel centre
+        if u > 0
+            U[i, k] = u
+        else
+            im = col_index(maps.x, xs[i]); tm = maps.interfaces.topo[im, jm]
+            U[i, k] = n + 1 + GeoValaisWallis3D._model_point(maps, im, jm, tm - (topoline(xs[i]) - Z[i, k]))[1]
+        end
+    end
+    S = fetch_seismicity()
+    q = findall((S.time .>= "1975") .& .!isnan.(S.z) .& (abs.(S.N .- yc) .< w) .& (xs[1] .<= S.E .<= xs[end]) .& (S.z .>= zbot))
+    morcols = [Makie.to_color("#9e6b5a"); [get(cgrad(:roma), (k - 1) / (n - 2)) for k in 1:n-1]]
+    light(c) = (k = Makie.to_color(c); RGBf(0.55 + 0.45k.r, 0.55 + 0.45k.g, 0.55 + 0.45k.b))
+    cm = cgrad([morcols; light.(PHCOLS); light("#bfe3f2"); light("#2f6db5")], n + 9, categorical = true)
+    return (; xs, Z, U, yc, n, cm, top = topoline.(xs), E = S.E[q], z = S.z[q], mag = S.mag[q], w, zbot)
+end
+
 # ------------------------------------------------------------------------------- showcase (one image, e.g. LinkedIn)
 if "showcase" in WHICH
     W = 1600
@@ -635,19 +796,38 @@ if "showcase" in WHICH
           fontsize = 27, color = muted, halign = :left, justification = :left, word_wrap = true, tellwidth = false)
     cap(pos, s) = Label(pos, s, fontsize = 27, color = ink, halign = :left, justification = :left, tellwidth = false, word_wrap = true)
 
-    cap(fig[3, 1:2], "The 3D model: tectonic map on the relief, phases and mesh down to 70 km")
+    cap(fig[3, 1:2], "The 3D model: tectonic map, glaciers and lakes on the relief, phases and mesh down to 70 km, earthquakes of the SED catalogue")
     _, fsz = imgaxis!(fig[4, 1:2], fence)
     els, labs = surflegend((; base_cs = 0, conrad = 0, moho = 0))
-    Legend(fig[5, 1:2], [[PolyElement(color = PHCOLS[k]) for k in 3:6]; els], [["sedimentary nappes", "upper crust", "lower crust", "mantle"]; labs],
-           orientation = :horizontal, framevisible = false, labelsize = 24, colgap = 14, nbanks = 2, tellwidth = false)
+    Legend(fig[5, 1:2], [[PolyElement(color = PHCOLS[k]) for k in 3:6]; els; PolyElement(color = ICECOL, strokecolor = :grey60, strokewidth = 0.5);
+                         PolyElement(color = LAKECOL); MarkerElement(marker = :circle, color = QUAKECOL, strokecolor = :black, strokewidth = 0.5, markersize = 16);
+                         MarkerElement(marker = :star5, color = :red, strokecolor = :black, strokewidth = 0.5, markersize = 20)],
+           [["sedimentary nappes", "upper crust", "lower crust", "mantle"]; labs; "glaciers"; "lakes"; "earthquakes since 1975 (within 5 km)"; "historical Mw ≥ 5.5"],
+           orientation = :horizontal, framevisible = false, labelsize = 24, colgap = 14, nbanks = 3, tellwidth = false)
 
     # zoom on the mesh in the Rhône valley
     cap(fig[6, 1], "Terrain-following mesh at Sion: 25 m levels hold the Quaternary fill")
     zx = (2586.0, 2602.0); ix = findall(e -> zx[1] <= e <= zx[2], B.h)
-    axz = Axis(fig[7, 1], xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
+    gl = fig[7, 1] = GridLayout()
+    axz = Axis(gl[1, 1], xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
     curvheatmap!(axz, B.h[ix], B.Z[ix, :], Float64.(sq(B.F.Phases)[ix, :]), colormap = PHCM, colorrange = (-0.5, 6.5))
     meshlines!(axz, B.h[ix], B.Z[ix, :], maps.levels; every = 1, linewidth = 0.3)
     xlims!(axz, zx...); ylims!(axz, -1.2, 1.6)
+    # Nappe de Morcles (Thornton et al. 2018) on a 2D curvilinear mesh, the regional model below it, hypocentres
+    D = morcles_deep_section(maps)
+    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018) above the regional model, with $(length(D.E)) earthquakes within $(round(Int, D.w)) km")
+    axm = Axis(gl[3, 1], xlabel = "E (km)", ylabel = "z (km)", aspect = DataAspect(), xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
+    curvheatmap!(axm, D.xs, D.Z, D.U, colormap = D.cm, colorrange = (0.5, D.n + 9 + 0.5))
+    lines!(axm, D.xs, D.top, color = ink, linewidth = 1.2)
+    hlines!(axm, [0.0], color = (ink, 0.4), linestyle = :dash, linewidth = 1)
+    scatter!(axm, D.E, D.z, color = QUAKECOL, markersize = 4 .+ 3 .* max.(D.mag, 0), strokecolor = :black, strokewidth = 0.6)
+    xlims!(axm, extrema(D.xs)...); ylims!(axm, D.zbot, 3.3)
+    grp = [("crystalline basement", 1), ("Triassic–Jurassic", 6), ("Cretaceous", 12), ("Eocene–Oligocene", 17)]
+    regp = [p for p in 0:8 if count(==(D.n + 1 + p), D.U) > 0.01 * length(D.U)]      # regional phases that cover > 1 % of the panel
+    axislegend(axm, [[PolyElement(color = D.cm[k]) for (_, k) in grp]; [PolyElement(color = D.cm[D.n + 1 + p]) for p in regp];
+                     MarkerElement(marker = :circle, color = QUAKECOL, strokecolor = :black, strokewidth = 0.6, markersize = 12)],
+               [first.(grp); ["regional model: " * PH9NAMES[p + 1] for p in regp]; "earthquakes since 1975"], position = :lb, framevisible = true,
+               framecolor = (:white, 0), backgroundcolor = (:white, 0.85), labelsize = 17, rowgap = 0, padding = (6, 6, 4, 4))
     # gravity inversion
     dres = DRES
     zq = -16.0
@@ -667,13 +847,14 @@ if "showcase" in WHICH
     end
     Colorbar(g[2, 1], hm, label = "Δρ (kg/m³)", vertical = false, flipaxis = false, width = Relative(0.8), labelsize = 22, ticklabelsize = 20)
 
-    Label(fig[8, 1:2], "Data: swisstopo (swissALTIRegio, swissBEDROCK, Tectonic Map 1:500 000, Gravimetric Atlas), 3D-ALPS (Spooner et al. 2019), " *
-                       "Spada et al. (2013).    github.com/tduretz/GeoValaisWallis3D.jl",
+    Label(fig[8, 1:2], "Data: swisstopo (swissALTIRegio, swissBEDROCK, swissBATHY3D, Tectonic Map 1:500 000, Gravimetric Atlas), 3D-ALPS (Spooner et al. 2019), " *
+                       "Spada et al. (2013), Thornton et al. (2018), Grab et al. (2021), Swiss Seismological Service.    github.com/tduretz/GeoValaisWallis3D.jl",
           fontsize = 18, color = muted, halign = :left, justification = :left, tellwidth = false, word_wrap = true)
     colsize!(fig.layout, 1, Relative(0.55))
     cw = W - 72
     rowsize!(fig.layout, 4, Fixed(cw * fsz[2] / fsz[1]))
-    rowsize!(fig.layout, 7, Fixed(0.55cw * 0.62))
+    rowsize!(gl, 1, Fixed(0.55cw * 0.31))                                       # the Sion zoom, squeezed by 2
+    rowsize!(gl, 3, Fixed((0.55cw - 70) * (3.3 - D.zbot) / (D.xs[end] - D.xs[1])))
     rowgap!(fig.layout, 6)
     for r in (2, 5, 7); rowgap!(fig.layout, r, 18); end
     resize_to_layout!(fig)

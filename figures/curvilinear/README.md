@@ -65,14 +65,16 @@ mesh.
 
 ```bash
 GVW_BACKEND=metal julia --project=figures -t auto figures/curvilinear/make_figures.jl          # all
-julia --project=figures -t auto figures/curvilinear/make_figures.jl mesh layers sections        # some of: overview mesh layers sections subsoil gravity density glaciers morcles showcase
+julia --project=figures -t auto figures/curvilinear/make_figures.jl mesh layers sections        # some of: overview mesh layers sections subsoil gravity density glaciers seismicity morcles showcase
 ```
 
 `overview` and `showcase` render their 3D panels with GLMakie, which needs a display. `gravity` and `density` call GMG
 `voxel_grav` on curvilinear grids. Their results are cached in `data/output/curvilinear_*.jls`.
 
-**Overview.** The fence diagram of the model, with the tectonic map on the relief. The cut faces show the phases, every
-4th grid level, and the meshed surfaces.
+**Overview.** The fence diagram of the model, with the tectonic map, the glaciers and the lakes on the relief. The cut
+faces show the phases, every 4th grid level and the meshed surfaces. On them are the hypocentres of the SED catalogue
+since 1975 (M ≥ 1) within 5 km, projected onto the faces. Stars mark historical earthquakes of Mw ≥ 5.5, at the surface
+because ECOS gives no depth.
 
 ![Overview](overview.jpg)
 
@@ -83,7 +85,8 @@ in the column at Sion.
 ![Mesh](mesh.jpg)
 
 **Meshed surfaces.** Maps of the levels of the mesh, with the Quaternary thickness and the Adriatic Moho, which is not
-meshed. The red outline marks the columns where the level of the base of the consolidated sediments is pushed down.
+meshed. The red outline marks the columns where the level of the base of the consolidated sediments is pushed down. The
+outlines of the glaciers and lakes are on the first two maps.
 
 ![Meshed surfaces](layers.jpg)
 
@@ -141,12 +144,20 @@ the mesh stays the topography, so both lie in the 25 m layer.
 
 ![Glaciers and lakes](glaciers.jpg)
 
+**Seismicity.** The SED catalogue (since 1975 by depth; historical events of Mw ≥ 4.5 as stars), the St-Léonard and
+Anzère sequences north of Sion with the relocations and focal mechanisms of Truttmann et al. (2023), and the hypocentres
+within 10 km of section A–A' on the model. Of the hypocentres since 1975, 64 % lie in the upper crust and 36 % in the
+consolidated sediments; the bands at fixed depths (e.g. 1, 2, 10 km) are events whose depth the SED could not resolve.
+
+![Seismicity](seismicity.jpg)
+
 **Morcles.** A W–E section of the Morcles model, sampled on a 2D curvilinear mesh: GMG `curvilinear_grid` with a single
 `y`, 50 m columns and 25 m levels from the topography. Compared with the 50 m voxels, the mesh follows the relief
 instead of making steps.
 
 ![Morcles](morcles.jpg)
 
-**Showcase.** One image for posts: the fence diagram, the mesh at Sion and the gravity inversion.
+**Showcase.** One image for posts: the fence diagram (with glaciers, lakes and hypocentres), the mesh at Sion, the
+Nappe de Morcles above the regional model with the earthquakes within 2 km, and the gravity inversion.
 
 ![Showcase](showcase.jpg)
