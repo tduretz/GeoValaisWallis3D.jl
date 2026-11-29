@@ -813,14 +813,14 @@ if "showcase" in WHICH
     # zoom on the mesh in the Rhône valley
     cap(fig[6, 1], "Terrain-following mesh at Sion")
     zx = (2586.0, 2602.0); ix = findall(e -> zx[1] <= e <= zx[2], B.h)
-    gl = fig[7, 1] = GridLayout()
+    gl = fig[7, 1] = GridLayout(alignmode = Outside(), valign = :top)
     axz = Axis(gl[1, 1], xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
     curvheatmap!(axz, B.h[ix], B.Z[ix, :], Float64.(sq(B.F.Phases)[ix, :]), colormap = PHCM, colorrange = (-0.5, 6.5))
     meshlines!(axz, B.h[ix], B.Z[ix, :], maps.levels; every = 1, linewidth = 0.3)
     xlims!(axz, zx...); ylims!(axz, -1.2, 1.6)
     # Nappe de Morcles (Thornton et al. 2018) on a 2D curvilinear mesh, the regional model below it, hypocentres
     D = morcles_deep_section(maps; zbot = -0.4)                                   # the nappe only: below it, the regional model is uniform
-    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018)")
+    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018)").padding = (-62, 0, 0, 0)   # flush with the caption above (axis protrusion)
     axm = Axis(gl[3, 1], xlabel = "E (km)", ylabel = "z (km)", aspect = DataAspect(), xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
     curvheatmap!(axm, D.xs, D.Z, D.U, colormap = D.cm, colorrange = (0.5, D.n + 9 + 0.5))
     lines!(axm, D.xs, D.top, color = ink, linewidth = 1.2)
@@ -841,7 +841,7 @@ if "showcase" in WHICH
     rs = dres.dobs .- dres.dg0 .- dres.offset; rs .-= mean(rs[inner]); rinv = dres.dobs .- dres.dg
     rmsv(a) = round(sqrt(mean(abs2, a)), digits = 1)
     cap(fig[6, 2], "Gravity inversion")
-    g = fig[7, 2] = GridLayout()
+    g = fig[7, 2] = GridLayout(alignmode = Outside(), valign = :top)
     ax1 = Axis(g[1, 1], aspect = DataAspect(), titlesize = 24, titlefont = :regular, titlecolor = ink,
                title = "density change at $(round(Int, -zq)) km depth\nBouguer misfit $(rmsv(rs[inner])) → $(rmsv(rinv[inner])) mGal")
     hidedecorations!(ax1)
@@ -863,7 +863,8 @@ if "showcase" in WHICH
     rowsize!(gl, 3, Fixed((0.5cw - 70) * (3.3 - D.zbot) / (D.xs[end] - D.xs[1])))
     rowgap!(gl, 3, 4)
     rowgap!(fig.layout, 6)
-    for r in (2, 5, 7); rowgap!(fig.layout, r, 18); end
+    for r in (2, 5, 7); rowgap!(fig.layout, r, 14); end
+    rowgap!(gl, 1, 10); rowgap!(gl, 2, 4)
     resize_to_layout!(fig)
     savefig("showcase", fig)
 end
