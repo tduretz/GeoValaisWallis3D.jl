@@ -16,20 +16,26 @@ end
 _inside(E, N, r, margin) = r.E[1] - margin <= E <= r.E[2] + margin && r.N[1] - margin <= N <= r.N[2] + margin
 
 """
-    fetch_seismicity(r = valais_region(); margin = 0, eventtype = "earthquake", minmagnitude = -Inf, cache = true)
-        -> NamedTuple of vectors (time, E, N, z, depth, mag, magtype, name, type, id)
+    fetch_seismicity(r = valais_region(); margin = 0, eventtype = "earthquake", minmagnitude = -Inf,
+                     clamp_to_surface = true, cache = true)
+        -> NamedTuple of vectors (time, E, N, z, depth, mag, magtype, name, type, id, above_surface)
 
 The earthquake catalogue of the **Swiss Seismological Service** (SED, FDSN event service `eida.ethz.ch`) in the region
 extended by `margin` km: the instrumental catalogue since 1975 and the historical events of ECOS (ECOS-09, with moment
 magnitudes Mw). `E`, `N` are LV95 km; `depth` (km) as reported by the SED, `z = -depth` (NaN where the SED gives no depth,
 e.g. many historical events); `mag` with its type `magtype` (MLhc, MLh, Ml: local magnitudes; Mw); `time` an ISO string.
 
+The SED depths are below sea level: in the mountains, shallow events have negative depths. A few (about 0.5 % since
+1975, up to −5 km) lie above the topography at their epicentre, i.e. in the air: poorly constrained depths. With
+`clamp_to_surface` (default), their `z` is the topography (swissALTIRegio, 100 m) at the epicentre and `above_surface`
+marks them; `depth` keeps the reported value.
+
 `eventtype` keeps one SED event type (`"earthquake"`; `nothing` keeps all, including quarry blasts, explosions,
 landslides and ice quakes). The whole catalogue of the box (all types and magnitudes) is downloaded once and cached in
 `data/raw/sed_catalogue_<region>.txt` (delete it to update).
 """
 function fetch_seismicity(r::ValaisRegion = valais_region(); margin = 0, eventtype = "earthquake", minmagnitude = -Inf,
-                          cache = true)
+                          clamp_to_surface = true, cache = true)
     mkpath(datadir("raw"))
     file = datadir("raw", "sed_catalogue_$(_region_tag(r, 1.0))_m$(round(Int, margin)).txt")
     if !(cache && isfile(file))
@@ -42,7 +48,27 @@ function fetch_seismicity(r::ValaisRegion = valais_region(); margin = 0, eventty
         write(file, txt)
         @info "Saved $(file) ($(count(==('\n'), txt) - 1) events)"
     end
-    return _parse_sed_text(readlines(file), r, margin; eventtype, minmagnitude)
+    S = _parse_sed_text(readlines(file), r, margin; eventtype, minmagnitude)
+    clamp_to_surface || return S
+    rt = ValaisRegion((r.E[1] - margin - 1, r.E[2] + margin + 1), (r.N[1] - margin - 1, r.N[2] + margin + 1), r.z)
+    x, y, t = fetch_topography(rt; dx = 0.1)
+    return _clamp_to_surface(S, x, y, t)
+end
+
+# hypocentres above the topography `t` (km; raster with cell centres x, y; NaN: no data) at their epicentre: z = topography
+function _clamp_to_surface(S, x, y, t)
+    z = copy(S.z); above = falses(length(z))
+    dx, dy = x[2] - x[1], y[2] - y[1]
+    for k in eachindex(z)
+        isnan(z[k]) && continue
+        i = round(Int, (S.E[k] - x[1]) / dx) + 1; j = round(Int, (S.N[k] - y[1]) / dy) + 1
+        (1 <= i <= length(x) && 1 <= j <= length(y)) || continue
+        h = t[i, j]
+        if !isnan(h) && z[k] > h
+            z[k] = h; above[k] = true
+        end
+    end
+    return merge(S, (; z, above_surface = above))
 end
 
 function _parse_sed_text(lines, r, margin; eventtype = "earthquake", minmagnitude = -Inf)
@@ -64,7 +90,7 @@ function _parse_sed_text(lines, r, margin; eventtype = "earthquake", minmagnitud
     keep = [_inside(E[k], N[k], r, margin) for k in eachindex(E)]
     s(v) = v[keep]
     return (; time = s(time), E = s(E), N = s(N), z = s(-depth), depth = s(depth), mag = s(mag), magtype = s(magtype),
-            name = s(name), type = s(type), id = s(id))
+            name = s(name), type = s(type), id = s(id), above_surface = falses(count(keep)))
 end
 
 """

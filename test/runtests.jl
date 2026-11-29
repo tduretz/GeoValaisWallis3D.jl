@@ -183,6 +183,10 @@ using Test, Statistics
         @test all(isapprox.(lv95_to_lonlat(S.E[1], S.N[1]), (7.36685, 46.30722); atol = 1e-6))
         @test length(GeoValaisWallis3D._parse_sed_text(txt, valais_region(), 0; eventtype = nothing).id) == 3
         @test GeoValaisWallis3D._parse_sed_text(txt, valais_region(), 0; minmagnitude = 2).id == ["c"]
+        # hypocentres above the topography at their epicentre are put at the surface (depth kept, flagged)
+        C = GeoValaisWallis3D._clamp_to_surface((; S.E, S.N, z = [2.0, NaN], depth = [-2.0, NaN]), [S.E[1] - 1, S.E[1] + 1],
+                                                [S.N[1] - 1, S.N[1] + 1], fill(1.5, 2, 2))
+        @test C.z[1] == 1.5 && C.above_surface == [true, false] && C.depth[1] == -2.0 && isnan(C.z[2])
         # focal mechanisms in the SED format (Truttmann et al. 2023, Anzère, 5 Nov 2019 00:54)
         f = tempname()
         write(f, "Yr;Mo;Dy;Hr:Mi;Lat;Lon;Z;Mag;A;Strike1;Dip1;Rake1;Strike2;Dip2;Rake2;Pazim;Pdip;Tazim;Tdip;Q;Type;Loc;Lit;;;\n" *

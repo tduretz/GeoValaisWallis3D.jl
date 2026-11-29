@@ -406,9 +406,11 @@ if "showcase" in WHICH
     SQ = fetch_seismicity()
     q = (SQ.time .>= "1975") .& .!isnan.(SQ.z) .& (SQ.mag .>= 1.0)
     ka = findall(q .& (abs.(SQ.E .- SEC_A.E) .< 5) .& (SQ.N .<= SEC_B.N)); kb = findall(q .& (abs.(SQ.N .- SEC_B.N) .< 5) .& (SQ.E .>= SEC_A.E))
-    qpts = [Point3f.(SEC_A.E + 0.4, SQ.N[ka], SQ.z[ka]); Point3f.(SQ.E[kb], SEC_B.N - 0.4, SQ.z[kb])]; qmag = [SQ.mag[ka]; SQ.mag[kb]]
     kh = findall((SQ.time .< "1975") .& (SQ.mag .>= 5.5))
     topoat(e, n) = replace(topo, NaN => 0.0)[argmin(abs.(x .- e)), argmin(abs.(y .- n))]
+    # projected from up to 5 km away: not above the terrain of the face
+    qpts = [Point3f.(SEC_A.E + 0.4, SQ.N[ka], min.(SQ.z[ka], topoat.(SEC_A.E, SQ.N[ka]) .- 0.05));
+            Point3f.(SQ.E[kb], SEC_B.N - 0.4, min.(SQ.z[kb], topoat.(SQ.E[kb], SEC_B.N) .- 0.05))]; qmag = [SQ.mag[ka]; SQ.mag[kb]]
     za = maps.z; jA = findall(<(SEC_B.N), maps.y); iB = findall(>(SEC_A.E), maps.x)
     fence = render3d("fence", (1000, 900), ax -> begin
         ax.aspect = (130, 95, 50); ax.azimuth = -0.33π; ax.elevation = 0.13π
@@ -487,7 +489,7 @@ if "showcase" in WHICH
     heatmap!(axm, m.x, m.z, nanmask(m.unit[:, jc, :], m.unit[:, jc, :] .== 0), colormap = mcm, colorrange = (0.5, nU + 0.5))
     heatmap!(axm, m.x, zr, reg, colormap = regcm, colorrange = (-0.5, 6.5))
     hlines!(axm, [0.0], color = (ink, 0.4), linestyle = :dash, linewidth = 1)
-    scatter!(axm, SM.E[kq], SM.z[kq], color = quakecol, markersize = 5 .+ 3 .* max.(SM.mag[kq], 0), strokecolor = :black, strokewidth = 0.6)
+    scatter!(axm, SM.E[kq], min.(SM.z[kq], topoline.(SM.E[kq]) .- 0.05), color = quakecol, markersize = 5 .+ 3 .* max.(SM.mag[kq], 0), strokecolor = :black, strokewidth = 0.6)
     xlims!(axm, extrema(m.x)...); ylims!(axm, zbot, 2.8)
     grp = [("crystalline basement", 1), ("Triassic–Jurassic", 6), ("Cretaceous", 12), ("Eocene–Oligocene", 17)]
     regp = [p for p in 1:6 if count(==(p), reg) > 0.02 * length(reg)]
