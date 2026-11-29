@@ -158,6 +158,6 @@ instead of making steps.
 ![Morcles](morcles.jpg)
 
 **Showcase.** One image for posts: the fence diagram (with glaciers, lakes and hypocentres), the mesh at Sion, the
-Nappe de Morcles above the regional model with the earthquakes within 2 km, and the gravity inversion.
+Nappe de Morcles with the earthquakes within 2 km, and the gravity inversion.
 
 ![Showcase](showcase.jpg)

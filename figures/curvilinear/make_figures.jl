@@ -797,11 +797,11 @@ if "showcase" in WHICH
     B = section_B(maps)
     fig = Figure(size = (W, 3000), fonts = TEX, backgroundcolor = :white, figure_padding = (36, 36, 24, 24))
     Label(fig[1, 1:2], "GeoValaisWallis3D.jl", fontsize = 64, font = :bold, color = ink, halign = :left, tellwidth = false)
-    Label(fig[2, 1:2], "Valais/Wallis in 3D on a curvilinear mesh of GeophysicalModelGenerator.jl: grid levels follow the topography, the sediments, the Conrad and the Moho",
+    Label(fig[2, 1:2], "Valais/Wallis on a curvilinear mesh of GeophysicalModelGenerator.jl: levels follow topography, sediments, Conrad, Moho",
           fontsize = 27, color = muted, halign = :left, justification = :left, word_wrap = true, tellwidth = false)
-    cap(pos, s) = Label(pos, s, fontsize = 27, color = ink, halign = :left, justification = :left, tellwidth = false, word_wrap = true)
+    cap(pos, s) = Label(pos, s, fontsize = 31, font = :bold, color = ink, halign = :left, tellwidth = false)
 
-    cap(fig[3, 1:2], "The 3D model: tectonic map, glaciers and lakes on the relief, phases and mesh down to 70 km, earthquakes of the SED catalogue")
+    cap(fig[3, 1:2], "The 3D model: geology, ice, lakes, phases, mesh to 70 km, earthquakes")
     _, fsz = imgaxis!(fig[4, 1:2], fence)
     els, labs = surflegend((; base_cs = 0, conrad = 0, moho = 0))
     Legend(fig[5, 1:2], [[PolyElement(color = PHCOLS[k]) for k in 3:6]; els; PolyElement(color = ICECOL, strokecolor = :grey60, strokewidth = 0.5);
@@ -811,36 +811,37 @@ if "showcase" in WHICH
            orientation = :horizontal, framevisible = false, labelsize = 24, colgap = 14, nbanks = 3, tellwidth = false)
 
     # zoom on the mesh in the Rhône valley
-    cap(fig[6, 1], "Terrain-following mesh at Sion: 25 m levels hold the Quaternary fill")
+    cap(fig[6, 1], "Terrain-following mesh at Sion")
     zx = (2586.0, 2602.0); ix = findall(e -> zx[1] <= e <= zx[2], B.h)
-    gl = fig[7, 1] = GridLayout()
+    gl = fig[7, 1] = GridLayout(alignmode = Outside(), valign = :top)
     axz = Axis(gl[1, 1], xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
     curvheatmap!(axz, B.h[ix], B.Z[ix, :], Float64.(sq(B.F.Phases)[ix, :]), colormap = PHCM, colorrange = (-0.5, 6.5))
     meshlines!(axz, B.h[ix], B.Z[ix, :], maps.levels; every = 1, linewidth = 0.3)
     xlims!(axz, zx...); ylims!(axz, -1.2, 1.6)
     # Nappe de Morcles (Thornton et al. 2018) on a 2D curvilinear mesh, the regional model below it, hypocentres
-    D = morcles_deep_section(maps)
-    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018) above the regional model, with $(length(D.E)) earthquakes within $(round(Int, D.w)) km")
+    D = morcles_deep_section(maps; zbot = -0.4)                                   # the nappe only: below it, the regional model is uniform
+    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018)").padding = (-62, 0, 0, 0)   # flush with the caption above (axis protrusion)
     axm = Axis(gl[3, 1], xlabel = "E (km)", ylabel = "z (km)", aspect = DataAspect(), xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
     curvheatmap!(axm, D.xs, D.Z, D.U, colormap = D.cm, colorrange = (0.5, D.n + 9 + 0.5))
     lines!(axm, D.xs, D.top, color = ink, linewidth = 1.2)
     hlines!(axm, [0.0], color = (ink, 0.4), linestyle = :dash, linewidth = 1)
     scatter!(axm, D.E, D.z, color = QUAKECOL, markersize = 4 .+ 3 .* max.(D.mag, 0), strokecolor = :black, strokewidth = 0.6)
     xlims!(axm, extrema(D.xs)...); ylims!(axm, D.zbot, 3.3)
+    axm.title = "2D curvilinear mesh, earthquakes within $(round(Int, D.w)) km"; axm.titlesize = 22; axm.titlefont = :regular; axm.titlecolor = ink
     grp = [("crystalline basement", 1), ("Triassic–Jurassic", 6), ("Cretaceous", 12), ("Eocene–Oligocene", 17)]
     regp = [p for p in 0:8 if count(==(D.n + 1 + p), D.U) > 0.01 * length(D.U)]      # regional phases that cover > 1 % of the panel
-    axislegend(axm, [[PolyElement(color = D.cm[k]) for (_, k) in grp]; [PolyElement(color = D.cm[D.n + 1 + p]) for p in regp];
-                     MarkerElement(marker = :circle, color = QUAKECOL, strokecolor = :black, strokewidth = 0.6, markersize = 12)],
-               [first.(grp); ["regional model: " * PH9NAMES[p + 1] for p in regp]; "earthquakes since 1975"], position = :lb, framevisible = true,
-               framecolor = (:white, 0), backgroundcolor = (:white, 0.85), labelsize = 17, rowgap = 0, padding = (6, 6, 4, 4))
+    Legend(gl[4, 1], [[PolyElement(color = D.cm[k]) for (_, k) in grp]; [PolyElement(color = D.cm[D.n + 1 + p]) for p in regp];
+                      MarkerElement(marker = :circle, color = QUAKECOL, strokecolor = :black, strokewidth = 0.6, markersize = 12)],
+           [first.(grp); ["regional model: " * PH9NAMES[p + 1] for p in regp]; "earthquakes since 1975"], orientation = :horizontal, nbanks = 3,
+           framevisible = false, labelsize = 19, colgap = 12, rowgap = 0, padding = (0, 0, 0, 0), tellwidth = false, halign = :left)
     # gravity inversion
     dres = DRES
     zq = -16.0
     inner = (R.E[1] .<= dres.E .<= R.E[2]) .& (R.N[1] .<= dres.N .<= R.N[2])
     rs = dres.dobs .- dres.dg0 .- dres.offset; rs .-= mean(rs[inner]); rinv = dres.dobs .- dres.dg
     rmsv(a) = round(sqrt(mean(abs2, a)), digits = 1)
-    cap(fig[6, 2], "Gravity inversion on the mesh")
-    g = fig[7, 2] = GridLayout()
+    cap(fig[6, 2], "Gravity inversion")
+    g = fig[7, 2] = GridLayout(alignmode = Outside(), valign = :top)
     ax1 = Axis(g[1, 1], aspect = DataAspect(), titlesize = 24, titlefont = :regular, titlecolor = ink,
                title = "density change at $(round(Int, -zq)) km depth\nBouguer misfit $(rmsv(rs[inner])) → $(rmsv(rinv[inner])) mGal")
     hidedecorations!(ax1)
@@ -855,13 +856,15 @@ if "showcase" in WHICH
     Label(fig[8, 1:2], "Data: swisstopo (swissALTIRegio, swissBEDROCK, swissBATHY3D, Tectonic Map 1:500 000, Gravimetric Atlas), 3D-ALPS (Spooner et al. 2019), " *
                        "Spada et al. (2013), Thornton et al. (2018), Grab et al. (2021), Swiss Seismological Service.    github.com/tduretz/GeoValaisWallis3D.jl",
           fontsize = 18, color = muted, halign = :left, justification = :left, tellwidth = false, word_wrap = true)
-    colsize!(fig.layout, 1, Relative(0.55))
+    colsize!(fig.layout, 1, Relative(0.5))
     cw = W - 72
     rowsize!(fig.layout, 4, Fixed(cw * fsz[2] / fsz[1]))
-    rowsize!(gl, 1, Fixed(0.55cw * 0.31))                                       # the Sion zoom, squeezed by 2
-    rowsize!(gl, 3, Fixed((0.55cw - 70) * (3.3 - D.zbot) / (D.xs[end] - D.xs[1])))
+    rowsize!(gl, 1, Fixed(0.5cw * 0.31))                                       # the Sion zoom, squeezed by 2
+    rowsize!(gl, 3, Fixed((0.5cw - 70) * (3.3 - D.zbot) / (D.xs[end] - D.xs[1])))
+    rowgap!(gl, 3, 4)
     rowgap!(fig.layout, 6)
-    for r in (2, 5, 7); rowgap!(fig.layout, r, 18); end
+    for r in (2, 5, 7); rowgap!(fig.layout, r, 14); end
+    rowgap!(gl, 1, 10); rowgap!(gl, 2, 4)
     resize_to_layout!(fig)
     savefig("showcase", fig)
 end
