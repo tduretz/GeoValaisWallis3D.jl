@@ -797,11 +797,11 @@ if "showcase" in WHICH
     B = section_B(maps)
     fig = Figure(size = (W, 3000), fonts = TEX, backgroundcolor = :white, figure_padding = (36, 36, 24, 24))
     Label(fig[1, 1:2], "GeoValaisWallis3D.jl", fontsize = 64, font = :bold, color = ink, halign = :left, tellwidth = false)
-    Label(fig[2, 1:2], "Valais/Wallis in 3D on a curvilinear mesh of GeophysicalModelGenerator.jl: grid levels follow the topography, the sediments, the Conrad and the Moho",
+    Label(fig[2, 1:2], "Valais/Wallis on a curvilinear mesh of GeophysicalModelGenerator.jl: levels follow topography, sediments, Conrad, Moho",
           fontsize = 27, color = muted, halign = :left, justification = :left, word_wrap = true, tellwidth = false)
-    cap(pos, s) = Label(pos, s, fontsize = 27, color = ink, halign = :left, justification = :left, tellwidth = false, word_wrap = true)
+    cap(pos, s) = Label(pos, s, fontsize = 31, font = :bold, color = ink, halign = :left, tellwidth = false)
 
-    cap(fig[3, 1:2], "The 3D model: tectonic map, glaciers and lakes on the relief, phases and mesh down to 70 km, earthquakes of the SED catalogue")
+    cap(fig[3, 1:2], "The 3D model: geology, ice, lakes, phases, mesh to 70 km, earthquakes")
     _, fsz = imgaxis!(fig[4, 1:2], fence)
     els, labs = surflegend((; base_cs = 0, conrad = 0, moho = 0))
     Legend(fig[5, 1:2], [[PolyElement(color = PHCOLS[k]) for k in 3:6]; els; PolyElement(color = ICECOL, strokecolor = :grey60, strokewidth = 0.5);
@@ -811,7 +811,7 @@ if "showcase" in WHICH
            orientation = :horizontal, framevisible = false, labelsize = 24, colgap = 14, nbanks = 3, tellwidth = false)
 
     # zoom on the mesh in the Rhône valley
-    cap(fig[6, 1], "Mesh at Sion: 25 m levels hold the Quaternary fill")
+    cap(fig[6, 1], "Terrain-following mesh at Sion")
     zx = (2586.0, 2602.0); ix = findall(e -> zx[1] <= e <= zx[2], B.h)
     gl = fig[7, 1] = GridLayout()
     axz = Axis(gl[1, 1], xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
@@ -820,13 +820,14 @@ if "showcase" in WHICH
     xlims!(axz, zx...); ylims!(axz, -1.2, 1.6)
     # Nappe de Morcles (Thornton et al. 2018) on a 2D curvilinear mesh, the regional model below it, hypocentres
     D = morcles_deep_section(maps; zbot = -0.4)                                   # the nappe only: below it, the regional model is uniform
-    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018), earthquakes within $(round(Int, D.w)) km")
+    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018)")
     axm = Axis(gl[3, 1], xlabel = "E (km)", ylabel = "z (km)", aspect = DataAspect(), xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
     curvheatmap!(axm, D.xs, D.Z, D.U, colormap = D.cm, colorrange = (0.5, D.n + 9 + 0.5))
     lines!(axm, D.xs, D.top, color = ink, linewidth = 1.2)
     hlines!(axm, [0.0], color = (ink, 0.4), linestyle = :dash, linewidth = 1)
     scatter!(axm, D.E, D.z, color = QUAKECOL, markersize = 4 .+ 3 .* max.(D.mag, 0), strokecolor = :black, strokewidth = 0.6)
     xlims!(axm, extrema(D.xs)...); ylims!(axm, D.zbot, 3.3)
+    axm.title = "2D curvilinear mesh, earthquakes within $(round(Int, D.w)) km"; axm.titlesize = 22; axm.titlefont = :regular; axm.titlecolor = ink
     grp = [("crystalline basement", 1), ("Triassic–Jurassic", 6), ("Cretaceous", 12), ("Eocene–Oligocene", 17)]
     regp = [p for p in 0:8 if count(==(D.n + 1 + p), D.U) > 0.01 * length(D.U)]      # regional phases that cover > 1 % of the panel
     Legend(gl[4, 1], [[PolyElement(color = D.cm[k]) for (_, k) in grp]; [PolyElement(color = D.cm[D.n + 1 + p]) for p in regp];
@@ -839,7 +840,7 @@ if "showcase" in WHICH
     inner = (R.E[1] .<= dres.E .<= R.E[2]) .& (R.N[1] .<= dres.N .<= R.N[2])
     rs = dres.dobs .- dres.dg0 .- dres.offset; rs .-= mean(rs[inner]); rinv = dres.dobs .- dres.dg
     rmsv(a) = round(sqrt(mean(abs2, a)), digits = 1)
-    cap(fig[6, 2], "Gravity inversion on the mesh")
+    cap(fig[6, 2], "Gravity inversion")
     g = fig[7, 2] = GridLayout()
     ax1 = Axis(g[1, 1], aspect = DataAspect(), titlesize = 24, titlefont = :regular, titlecolor = ink,
                title = "density change at $(round(Int, -zq)) km depth\nBouguer misfit $(rmsv(rs[inner])) → $(rmsv(rinv[inner])) mGal")
