@@ -162,7 +162,9 @@ function quakes3d!(ax, X, topoat, xa, yb; w = 5.0, off = 0.4)
     S = X.S
     ka = filter(k -> abs(S.E[k] - xa) < w && S.N[k] <= yb, X.q)
     kb = filter(k -> abs(S.N[k] - yb) < w && S.E[k] >= xa, X.q)
-    pts = [Point3f.(xa + off, S.N[ka], S.z[ka]); Point3f.(S.E[kb], yb - off, S.z[kb])]
+    # projected from up to w km away: not above the terrain of the face (50 m below it at most)
+    pts = [Point3f.(xa + off, S.N[ka], min.(S.z[ka], topoat.(xa, S.N[ka]) .- 0.05));
+           Point3f.(S.E[kb], yb - off, min.(S.z[kb], topoat.(S.E[kb], yb) .- 0.05))]
     m = [S.mag[ka]; S.mag[kb]]
     scatter!(ax, pts, color = QUAKECOL, markersize = 2.5 .+ 2.2 .* m, strokecolor = (:black, 0.6), strokewidth = 0.5)
     scatter!(ax, [Point3f(S.E[k], S.N[k], topoat(S.E[k], S.N[k]) + 1.0) for k in X.h], marker = :star5,
@@ -683,10 +685,12 @@ if "seismicity" in WHICH
                                 "lower crust $(share(4)) %", xlabel = "N (km)", ylabel = "elevation (km)", titlesize = 12)
     curvheatmap!(ax, A.h, A.Z, Float64.(sq(A.F.Phases)), colormap = PHCM, colorrange = (-0.5, 6.5))
     meshlines!(ax, A.h, A.Z, maps.levels; every = 1000, cols = 10^6)
+    # projected from up to 10 km away: not above the terrain of the section
+    tA(n) = (j = clamp(searchsortedlast(A.h, n), 1, length(A.h) - 1); a = (n - A.h[j]) / (A.h[j + 1] - A.h[j]); (1 - a) * A.Z[j, end] + a * A.Z[j + 1, end] - 0.05)
     k = findall(instr .& (abs.(S.E .- maps.x[A.i]) .< 10))
-    scatter!(ax, S.N[k], S.z[k], markersize = msize.(S.mag[k]) .* 0.8, color = (:black, 0.55), strokecolor = :white, strokewidth = 0.2)
+    scatter!(ax, S.N[k], min.(S.z[k], tA.(S.N[k])), markersize = msize.(S.mag[k]) .* 0.8, color = (:black, 0.55), strokecolor = :white, strokewidth = 0.2)
     kr = findall(abs.(RL.E .- maps.x[A.i]) .< 10)
-    scatter!(ax, RL.N[kr], RL.z[kr], markersize = 3, color = ifelse.(RL.sequence[kr] .== "Anzère", "#2a78d6", "#c0504d"))
+    scatter!(ax, RL.N[kr], min.(RL.z[kr], tA.(RL.N[kr])), markersize = 3, color = ifelse.(RL.sequence[kr] .== "Anzère", "#2a78d6", "#c0504d"))
     ylims!(ax, -22, 4.5); xlims!(ax, R.N...)
     els, labs = surflegend(maps.levels)
     Legend(g3[1, 2], [[PolyElement(color = PHCOLS[k]) for k in 2:4]; els[1:end]], [PHNAMES[2:4]; labs[1:end]], framevisible = false, labelsize = 11)
@@ -780,7 +784,8 @@ function morcles_deep_section(maps; zbot = -3.0, dz = 0.05, w = 2.0)
     morcols = [Makie.to_color("#9e6b5a"); [get(cgrad(:roma), (k - 1) / (n - 2)) for k in 1:n-1]]
     light(c) = (k = Makie.to_color(c); RGBf(0.55 + 0.45k.r, 0.55 + 0.45k.g, 0.55 + 0.45k.b))
     cm = cgrad([morcols; light.(PHCOLS); light("#bfe3f2"); light("#2f6db5")], n + 9, categorical = true)
-    return (; xs, Z, U, yc, n, cm, top = topoline.(xs), E = S.E[q], z = S.z[q], mag = S.mag[q], w, zbot)
+    # projected from up to w km away: not above the terrain of the section
+    return (; xs, Z, U, yc, n, cm, top = topoline.(xs), E = S.E[q], z = min.(S.z[q], topoline.(S.E[q]) .- 0.05), mag = S.mag[q], w, zbot)
 end
 
 # ------------------------------------------------------------------------------- showcase (one image, e.g. LinkedIn)

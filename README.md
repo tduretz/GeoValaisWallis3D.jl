@@ -231,7 +231,10 @@ pt_axes(53, 77, 159)               # P and T axes of a double couple; beachball(
 
 - **Catalogue:** 16 529 earthquakes in the region since 1524, 60 of M ≥ 4. The largest is the 1855 Stalden–Visp
   earthquake (Mw 6.2), followed by Aigle 1584 (Mw 5.9), Sierre 1946 (Mw 5.8, the 25 January 1946 Valais earthquake) and Ardon 1524 (Mw 5.8). Since 1975, 95 % of
-  the hypocentres are shallower than 9 km (median 4 km). `eventtype = nothing` keeps quarry blasts, explosions,
+  the hypocentres are shallower than 9 km (median 4 km). The depths are below sea level. 73 events since 1975 (0.5 %) lie above
+  the topography at their epicentre, up to 3.9 km: `fetch_seismicity` puts them at the surface (`clamp_to_surface =
+  true`) and flags them in `above_surface`; `depth` keeps the reported value. In the figures, hypocentres projected onto
+  a section are not drawn above its terrain. `eventtype = nothing` keeps quarry blasts, explosions,
   landslides and ice quakes.
 - **Focal mechanisms:** the SED's event service does not deliver focal mechanisms, and its compilation is not openly
   available as a file. `fetch_focal_mechanisms` reads the published data of Truttmann et al. (2023).
