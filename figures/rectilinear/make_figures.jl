@@ -45,10 +45,10 @@ end
 mapaxis(f; kw...) = Axis(f; aspect = DataAspect(), xlabel = "E (km, LV95)", ylabel = "N (km)", kw...)
 limits_region!(ax) = limits!(ax, R.E..., R.N...)
 # JPEG (quality 85): the shaded relief makes PNGs of 3–8 MB; as JPEG they stay below ~1 MB for the README
-function savefig(name, fig)
+function savefig(name, fig; quality = 85)
     png = joinpath(tempdir(), name * ".png"); save(png, fig)
     jpg = joinpath(FIGDIR, name * ".jpg")
-    run(`magick $png -quality 85 $jpg`)            # ImageMagick
+    run(`magick $png -quality $quality $jpg`)            # ImageMagick
     println("written figures/rectilinear/$name.jpg ($(round(filesize(jpg) / 1e6, digits = 2)) MB)")
 end
 nanmask(a, m) = (b = Float64.(a); b[m] .= NaN; b)
@@ -512,5 +512,5 @@ if "showcase" in WHICH
     rowgap!(fig.layout, 6)
     for r in (2, 5, 6); rowgap!(fig.layout, r, 22); end
     resize_to_layout!(fig)
-    savefig("showcase", fig)
+    savefig("showcase", fig; quality = 72)       # four shaded-relief panels at 3200 px
 end
