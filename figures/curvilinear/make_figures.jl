@@ -811,7 +811,7 @@ if "showcase" in WHICH
            orientation = :horizontal, framevisible = false, labelsize = 24, colgap = 14, nbanks = 3, tellwidth = false)
 
     # zoom on the mesh in the Rhône valley
-    cap(fig[6, 1], "Terrain-following mesh at Sion: 25 m levels hold the Quaternary fill")
+    cap(fig[6, 1], "Mesh at Sion: 25 m levels hold the Quaternary fill")
     zx = (2586.0, 2602.0); ix = findall(e -> zx[1] <= e <= zx[2], B.h)
     gl = fig[7, 1] = GridLayout()
     axz = Axis(gl[1, 1], xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
@@ -819,8 +819,8 @@ if "showcase" in WHICH
     meshlines!(axz, B.h[ix], B.Z[ix, :], maps.levels; every = 1, linewidth = 0.3)
     xlims!(axz, zx...); ylims!(axz, -1.2, 1.6)
     # Nappe de Morcles (Thornton et al. 2018) on a 2D curvilinear mesh, the regional model below it, hypocentres
-    D = morcles_deep_section(maps)
-    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018) above the regional model, with $(length(D.E)) earthquakes within $(round(Int, D.w)) km")
+    D = morcles_deep_section(maps; zbot = -0.4)                                   # the nappe only: below it, the regional model is uniform
+    cap(gl[2, 1], "Nappe de Morcles (Thornton et al. 2018), earthquakes within $(round(Int, D.w)) km")
     axm = Axis(gl[3, 1], xlabel = "E (km)", ylabel = "z (km)", aspect = DataAspect(), xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
     curvheatmap!(axm, D.xs, D.Z, D.U, colormap = D.cm, colorrange = (0.5, D.n + 9 + 0.5))
     lines!(axm, D.xs, D.top, color = ink, linewidth = 1.2)
@@ -829,10 +829,10 @@ if "showcase" in WHICH
     xlims!(axm, extrema(D.xs)...); ylims!(axm, D.zbot, 3.3)
     grp = [("crystalline basement", 1), ("Triassic–Jurassic", 6), ("Cretaceous", 12), ("Eocene–Oligocene", 17)]
     regp = [p for p in 0:8 if count(==(D.n + 1 + p), D.U) > 0.01 * length(D.U)]      # regional phases that cover > 1 % of the panel
-    axislegend(axm, [[PolyElement(color = D.cm[k]) for (_, k) in grp]; [PolyElement(color = D.cm[D.n + 1 + p]) for p in regp];
-                     MarkerElement(marker = :circle, color = QUAKECOL, strokecolor = :black, strokewidth = 0.6, markersize = 12)],
-               [first.(grp); ["regional model: " * PH9NAMES[p + 1] for p in regp]; "earthquakes since 1975"], position = :lb, framevisible = true,
-               framecolor = (:white, 0), backgroundcolor = (:white, 0.85), labelsize = 17, rowgap = 0, padding = (6, 6, 4, 4))
+    Legend(gl[4, 1], [[PolyElement(color = D.cm[k]) for (_, k) in grp]; [PolyElement(color = D.cm[D.n + 1 + p]) for p in regp];
+                      MarkerElement(marker = :circle, color = QUAKECOL, strokecolor = :black, strokewidth = 0.6, markersize = 12)],
+           [first.(grp); ["regional model: " * PH9NAMES[p + 1] for p in regp]; "earthquakes since 1975"], orientation = :horizontal, nbanks = 3,
+           framevisible = false, labelsize = 19, colgap = 12, rowgap = 0, padding = (0, 0, 0, 0), tellwidth = false, halign = :left)
     # gravity inversion
     dres = DRES
     zq = -16.0
@@ -855,11 +855,12 @@ if "showcase" in WHICH
     Label(fig[8, 1:2], "Data: swisstopo (swissALTIRegio, swissBEDROCK, swissBATHY3D, Tectonic Map 1:500 000, Gravimetric Atlas), 3D-ALPS (Spooner et al. 2019), " *
                        "Spada et al. (2013), Thornton et al. (2018), Grab et al. (2021), Swiss Seismological Service.    github.com/tduretz/GeoValaisWallis3D.jl",
           fontsize = 18, color = muted, halign = :left, justification = :left, tellwidth = false, word_wrap = true)
-    colsize!(fig.layout, 1, Relative(0.55))
+    colsize!(fig.layout, 1, Relative(0.5))
     cw = W - 72
     rowsize!(fig.layout, 4, Fixed(cw * fsz[2] / fsz[1]))
-    rowsize!(gl, 1, Fixed(0.55cw * 0.31))                                       # the Sion zoom, squeezed by 2
-    rowsize!(gl, 3, Fixed((0.55cw - 70) * (3.3 - D.zbot) / (D.xs[end] - D.xs[1])))
+    rowsize!(gl, 1, Fixed(0.5cw * 0.31))                                       # the Sion zoom, squeezed by 2
+    rowsize!(gl, 3, Fixed((0.5cw - 70) * (3.3 - D.zbot) / (D.xs[end] - D.xs[1])))
+    rowgap!(gl, 3, 4)
     rowgap!(fig.layout, 6)
     for r in (2, 5, 7); rowgap!(fig.layout, r, 18); end
     resize_to_layout!(fig)
