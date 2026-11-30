@@ -1,5 +1,7 @@
 # GeoValaisWallis3D.jl
 
+[![CI](https://github.com/tduretz/GeoValaisWallis3D.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/tduretz/GeoValaisWallis3D.jl/actions/workflows/CI.yml)
+
 3D geological and geophysical model of the Valais/Wallis region (Switzerland).
 The geomodel is constructed from the topographic surface down to below the Moho, built with
 [GeophysicalModelGenerator.jl](https://github.com/JuliaGeodynamics/GeophysicalModelGenerator.jl), which allows to bring together data coming from different sources.
