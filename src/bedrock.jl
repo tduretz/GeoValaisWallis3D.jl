@@ -68,6 +68,10 @@ function fetch_swissbedrock(r::ValaisRegion = valais_region(); dx = 0.05, tile_d
     return x, y, bem ./ 1e3, tmud ./ 1e3
 end
 
+# Geotransform of a dataset. ArchGDAL (up to 0.10.12) hands GDAL a bare pointer to the vector, so the vector is kept alive
+# here: a temporary one can be optimised away (Julia 1.13), and the dataset then keeps GDAL's default geotransform.
+_setgeotransform!(ds, gt::Vector{Float64}) = GC.@preserve gt AG.setgeotransform!(ds, gt)
+
 # Block-average bands 1 (BEM, NaN-skipping) and 2 (TMUD, no data -> 0) of a 10 m swissBEDROCK
 # tile to `tile_dx` (km) and write a 2-band Float32 GeoTIFF (nodata = -9999).
 function _reduce_bedrock_tile(ds, dest, tile_dx)
@@ -88,7 +92,7 @@ function _reduce_bedrock_tile(ds, dest, tile_dx)
     end
     AG.create(dest; driver = AG.getdriver("GTiff"), width = nx, height = ny, nbands = 2,
               dtype = Float32, options = ["COMPRESS=DEFLATE"]) do out
-        AG.setgeotransform!(out, [gt[1], gt[2] * f, 0.0, gt[4], 0.0, gt[6] * f])
+        _setgeotransform!(out, [gt[1], gt[2] * f, 0.0, gt[4], 0.0, gt[6] * f])
         AG.setproj!(out, AG.getproj(ds))
         for (b, a) in ((1, B), (2, T))
             band = AG.getband(out, b)

@@ -142,7 +142,7 @@ using Test, Statistics
         f = tempname() * ".tif"
         GeoValaisWallis3D.AG.create(f; driver = GeoValaisWallis3D.AG.getdriver("GTiff"), width = 10, height = 5,
                                     nbands = 1, dtype = Float32) do ds
-            GeoValaisWallis3D.AG.setgeotransform!(ds, [2_600_000.0, 10.0, 0.0, 1_200_050.0, 0.0, -10.0])
+            GeoValaisWallis3D._setgeotransform!(ds, [2_600_000.0, 10.0, 0.0, 1_200_050.0, 0.0, -10.0])
             b = GeoValaisWallis3D.AG.getband(ds, 1)
             GeoValaisWallis3D.AG.setnodatavalue!(b, -9999.0)
             # cell 1 (5 × 5 pixels): 20 pixels at 1000 m, 5 without data; cell 2: 4 pixels at 2000 m
