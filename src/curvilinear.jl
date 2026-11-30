@@ -77,7 +77,9 @@ the surfaces `S` of [`meshing_surfaces`](@ref), made by GeophysicalModelGenerato
 the layer is thickest. `levels` gives the level index of every surface. `spacing = :sbp` places the points of each
 layer at the nodes of a summation-by-parts grid (SeismicWavePC.jl). Where a layer pinches out, the surface below is
 moved down such that each of its cells is at least `min_thickness` (km) thick. Every column is made on its own: the
-heights of a part of the columns (with the same `nz`) equal that part of the whole mesh.
+heights of a part of the columns (with the same `nz`) equal that part of the whole mesh, bit for bit, and the top level
+is the first surface exactly (the surfaces are handed to `curvilinear_grid` as their values at the columns; as
+`CartData` it interpolates them back onto the columns, which is not exact for every part of the columns).
 """
 function curvilinear_levels(x, y, S; dz = (0.025, 0.1, 0.5, 0.5, 1.0), nz = nothing, spacing = :uniform, min_thickness = 0.001)
     surfs = values(S)
@@ -86,7 +88,9 @@ function curvilinear_levels(x, y, S; dz = (0.025, 0.1, 0.5, 0.5, 1.0), nz = noth
         nz = layer_cells(S, dz; spacing)
     end
     length(nz) == length(surfs) - 1 || throw(ArgumentError("give one nz per layer ($(length(surfs) - 1))"))
-    G = curvilinear_grid(x, y, Tuple(_surface(x, y, s) for s in surfs), nz; spacing, min_thickness)
+    # the height of a surface at a column: its value there (x, y are the columns themselves)
+    at_columns(h) = (xq, yq) -> h[searchsortedfirst(x, xq), searchsortedfirst(y, yq)]
+    G = curvilinear_grid(x, y, Tuple(at_columns(s) for s in surfs), nz; spacing, min_thickness)
     z = G.z.val
     levels = NamedTuple{keys(S)}(Tuple(size(z, 3) .- cumsum([0; nz])))
     return (; z, nz = collect(nz), levels)
