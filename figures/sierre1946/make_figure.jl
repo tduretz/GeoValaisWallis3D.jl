@@ -58,6 +58,7 @@ grey(g) = RGBf(0.3 + 0.65g, 0.3 + 0.65g, 0.3 + 0.65g)
 mix(a, b, w) = (a = Makie.to_color(a); b = Makie.to_color(b); RGBf((1 - w) * a.r + w * b.r, (1 - w) * a.g + w * b.g, (1 - w) * a.b + w * b.b))
 col_index(v, a) = argmin(abs.(v .- a))
 msize(m) = 0.7 + 0.55 * max(m, 0.0)^1.5
+starsize(mw) = 8 + 9 * (mw - 5)                                     # stars of the historical earthquakes, by Mw
 phc(p) = Makie.to_color(PHCOLS[clamp(p, 0, 6) + 1])
 function tmpfile(name)
     d = joinpath(tempdir(), "sierre1946"); mkpath(d); joinpath(d, name)
@@ -134,7 +135,8 @@ function draw_map!(ax)
     # the historical earthquakes of intensity VIII; the 1946 main shock larger
     for (k, (_, l)) in zip(KH, HISTQ)
         big = k == K46
-        scatter!(ax, [S.E[k]], [S.N[k]], marker = :star5, markersize = big ? 17 : 12, color = :red, strokecolor = :black, strokewidth = 0.7)
+        scatter!(ax, [S.E[k]], [S.N[k]], marker = :star5, markersize = starsize(S.mag[k]), color = big ? :red : (:red, 0.45),
+                 strokecolor = :black, strokewidth = 0.7)
         off, al = l == "Aigle 1584" ? ((7, 2), (:left, :bottom)) : l == "Brig-Naters 1755" ? ((0, 7), (:center, :bottom)) :
                   l == "Stalden–Visp 1855" ? ((0, -7), (:center, :top)) : ((-9, 5), (:right, :bottom))
         text!(ax, S.E[k], S.N[k], text = "$l, Mw $(S.mag[k])", offset = off, align = al, fontsize = big ? 9 : 8, font = big ? :bold : :regular,
@@ -252,7 +254,7 @@ function render_model(name, sz; every = 6)
             lines!(ax, e, n, tz.(e, n), color = :black, linewidth = 1.2, linestyle = :dash)
         end
         scatter!(ax, [Point3f(S.E[K46], S.N[K46], tz(S.E[K46], S.N[K46]) + 1.5)], marker = :star5,
-                 markersize = 24, color = :red, strokecolor = :black, strokewidth = 1.0)
+                 markersize = 24, color = :red, strokecolor = :black, strokewidth = 1.0, depth_shift = -0.02f0)
         # scale bars at the south-west corner: 20 km along E, 20 km vertical
         z0 = minimum(maps.z)
         scalebar3d!(ax, (R.E[1], R.N[1] - 2.5, z0), (1, 0, 0), 20.0, "20 km"; tick = (0, 1.2, 0), offset = (0, -4))
@@ -273,12 +275,12 @@ sc = draw_map!(ax)
 Colorbar(ga[1, 2], sc, label = "Macroseismic intensity, 25 Jan 1946 (ECOS-09)", ticks = (2:8, ROMAN[2:8]), height = Relative(0.9),
          width = 7, labelsize = 8.5, ticklabelsize = 8, ticksize = 2.5, spinewidth = 0.5, tickwidth = 0.5)
 colgap!(ga, 4)
-Legend(ga[2, 1:2], [MarkerElement(marker = :star5, color = :red, strokecolor = :black, strokewidth = 0.7, markersize = 11),
+Legend(ga[2, 1:2], [[MarkerElement(marker = :star5, color = (:red, 0.45), strokecolor = :black, strokewidth = 0.7, markersize = 11)],
                     MarkerElement(marker = :circle, color = (:black, 0.3), markersize = 4),
                     [MarkerElement(marker = :circle, color = :white, strokecolor = :black, strokewidth = 1.1, markersize = 7.5),
                      MarkerElement(marker = :circle, color = :black, markersize = 2.5)],
                     PolyElement(color = QCOL)],
-       ["Historical earthquakes of intensity VIII (ECOS-09)", "Earthquakes since 1975 (SED)", "Scenario hypocentre (6 km b.s.l.)",
+       ["Historical earthquakes of intensity VIII, size by Mw (ECOS-09)", "Earthquakes since 1975 (SED)", "Scenario hypocentre (6 km b.s.l.)",
         "Quaternary fill (swissBEDROCK)"],
        orientation = :horizontal, framevisible = false, labelsize = 8, nbanks = 2, patchsize = (9, 9), colgap = 10, rowgap = 0,
        padding = (0, 0, 0, 0), tellwidth = false)
