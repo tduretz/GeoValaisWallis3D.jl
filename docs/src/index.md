@@ -5,7 +5,7 @@ layout: home
 hero:
   name: GeoValaisWallis3D.jl
   text: A 3D model of the Valais
-  tagline: Geology and geophysics of the Valais/Wallis region (Switzerland), from the topography down to below the Moho, built with GeophysicalModelGenerator.jl.
+  tagline: Geology and geophysics of the Valais/Wallis region (Switzerland), from the topography down to below the Moho.
   image:
     src: /hero.webp
     alt: Fence diagram of the model on the curvilinear mesh, with the tectonic map, glaciers, lakes and earthquakes
