@@ -264,6 +264,10 @@ using Test, Statistics
         @test valais_model_block(mapsS, 2:4, 3:5).Phases == P[2:4, 3:5, :]
         # a node exactly on the Moho: the mantle below it by default, the lower crust above it with interface_above
         @test all(valais_model_block(merge(maps, (; interface_above = true))).Phases[:, :, k] .== PHASES.lower_crust)
+        # under the Adriatic wedge, a node on the European Moho: mantle below it, Adriatic mantle above it (issue #16)
+        mapsW = merge(maps, (; interfaces = merge(maps.interfaces, (; moho_ad = I.moho_eu .+ 5.0))))
+        @test all(valais_model_block(mapsW).Phases[:, :, k] .== PHASES.mantle)
+        @test all(valais_model_block(merge(mapsW, (; interface_above = true))).Phases[:, :, k] .== PHASES.adriatic_mantle)
         # surfaces parallel to the topography, without base_cs (wave meshes)
         S2 = meshing_surfaces(I, -60.0; depths = (1.0, 3.0), interfaces = (:conrad, :moho))
         @test keys(S2) == (:topography, :fine_base, :below_2, :conrad, :moho, :bottom)

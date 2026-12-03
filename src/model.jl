@@ -158,7 +158,7 @@ function _model_point(maps, i, j, zk, V = DEFAULT_VELOCITIES)
                   (PHASES.consolidated_sediments, V.consolidated_sediments, I.rho_cs[i, j])
     elseif above(zk, I.base_cs[i, j])
         PHASES.consolidated_sediments, V.consolidated_sediments, I.rho_cs[i, j]
-    elseif !isnan(mad) && mad > meu && meu < zk <= mad
+    elseif !isnan(mad) && mad > meu && above(zk, meu) && !above(zk, mad)   # Adriatic wedge, same node convention
         PHASES.adriatic_mantle, V.adriatic_mantle, I.rho_lm[i, j]
     elseif above(zk, I.conrad[i, j])
         PHASES.upper_crust, V.upper_crust, I.rho_uc[i, j]
