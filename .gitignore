@@ -17,3 +17,5 @@ Manifest.toml
 /docs/node_modules/
 /docs/package-lock.json
 /docs/src/figures/
+# full-resolution PNG of the paper figure (the JPEG is committed)
+/figures/sierre1946/figure1.png

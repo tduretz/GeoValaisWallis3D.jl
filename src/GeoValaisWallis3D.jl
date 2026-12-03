@@ -35,7 +35,7 @@ using LinearMaps: LinearMap
 export ValaisRegion, valais_region, datadir
 export lv95_to_lonlat, lonlat_to_lv95
 export fetch_topography, fetch_swissbedrock
-export fetch_seismicity, fetch_focal_mechanisms, read_focal_mechanisms, read_relocations_truttmann2023, download_truttmann2023
+export fetch_seismicity, fetch_macroseismic, fetch_focal_mechanisms, read_focal_mechanisms, read_relocations_truttmann2023, download_truttmann2023
 export fault_vectors, pt_axes, beachball
 export download_glacier_beds, fetch_glacier_bed, fetch_lake_bathymetry, ice_water_thickness
 export download_tectonic_map, tectonic_map_on_grid, TectonicMap
