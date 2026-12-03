@@ -268,6 +268,29 @@ using Test, Statistics
         mapsW = merge(maps, (; interfaces = merge(maps.interfaces, (; moho_ad = I.moho_eu .+ 5.0))))
         @test all(valais_model_block(mapsW).Phases[:, :, k] .== PHASES.mantle)
         @test all(valais_model_block(merge(mapsW, (; interface_above = true))).Phases[:, :, k] .== PHASES.adriatic_mantle)
+        # the units of a column: no zero-thickness units, consecutive units differ, from air down to the mantle
+        IW = mapsW.interfaces
+        col = column_units(IW, 3, 3)                                     # crystalline outcrop: no sediments
+        @test [u.phase for u in col] == Int8[PHASES.air, PHASES.upper_crust, PHASES.lower_crust, PHASES.adriatic_mantle, PHASES.mantle]
+        @test col[1].top == Inf && col[end].bottom == -Inf && all(col[n].bottom == col[n + 1].top for n in 1:length(col) - 1)
+        @test col[end].top == IW.moho_eu[3, 3]
+        # contacts at the European Moho: Adriatic mantle over mantle under the wedge, lower crust over mantle without it
+        C = interface_contacts(IW, :moho_eu)
+        @test all(C.below .== PHASES.mantle) && all(C.above .== PHASES.adriatic_mantle)
+        @test all(interface_contacts(maps.interfaces, :moho_eu).above .== PHASES.lower_crust)
+        @test all(interface_contacts(maps.interfaces, :moho_ad).below .== -1)
+        # the order of the phases in the columns: the models pass; one node of lower crust between two mantles does not
+        for m in (maps, mapsW, merge(mapsW, (; interface_above = true)))
+            @test check_phase_order(valais_model_block(m).Phases).nbad == 0
+        end
+        Pb = copy(valais_model_block(mapsW).Phases)
+        Pb[2, 2, k] = PHASES.lower_crust                                 # mantle, lower crust, Adriatic mantle (issue #16)
+        R = check_phase_order(Pb)
+        @test R.nbad == 1 && R.columns == 1 && R.examples[1] == (i = 2, j = 2, k = k, below = PHASES.lower_crust, above = PHASES.adriatic_mantle)
+        # folded Morcles nappes: upper crust and sediments may alternate inside the Morcles model only
+        Pm = fill(Int8(PHASES.upper_crust), 1, 1, 3); Pm[1, 1, 2] = PHASES.consolidated_sediments
+        @test check_phase_order(Pm).nbad == 1
+        @test check_phase_order(Pm; MorclesUnit = fill(Int8(2), 1, 1, 3)).nbad == 0
         # surfaces parallel to the topography, without base_cs (wave meshes)
         S2 = meshing_surfaces(I, -60.0; depths = (1.0, 3.0), interfaces = (:conrad, :moho))
         @test keys(S2) == (:topography, :fine_base, :below_2, :conrad, :moho, :bottom)

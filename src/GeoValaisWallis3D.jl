@@ -45,6 +45,7 @@ export read_morcles, MorclesModel, MORCLES_UNITS, morcles_unit_at
 export refined_levels, fine_band_from_bedrock, drop_thin_deposits
 export LayerVelocity, DEFAULT_VELOCITIES
 export build_valais_model, valais_model_maps, valais_model_block, model_interfaces, PHASES, cartdata_to_geodata
+export column_units, interface_contacts, MESHED_INTERFACES, check_phase_order
 export fetch_gravity_atlas, fetch_bouguer_500k, fetch_gravity_network
 export topographic_attraction, gravity_maps, write_gravity_paraview, model_gravity, upward_continue
 export density_on_grid, bouguer_contrast, invert_density, interpolate_nodes

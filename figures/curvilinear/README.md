@@ -47,7 +47,14 @@ requirements. `valais_curvilinear_maps` meets them with these options:
 - **`columns = :sbp`.** The columns sit at the SBP nodes from edge to edge of the region (`sbp_nodes`). The rasters are
   read at `dx_data` and interpolated onto the columns.
 - **`spacing = :sbp`.** The levels of each layer sit at SBP nodes.
-- **`interface_above = true`.** A node on a meshed interface takes the material above it, the solver's convention.
+- **`interface_above = true`.** A node on a meshed interface takes the material above it, the solver's convention. The
+  material above is the unit above in the column (`column_units`), never air. Under the Adriatic wedge, a node on the
+  European Moho therefore takes Adriatic mantle. On a crystalline outcrop, where the base of the sediments reaches the
+  topography, the surface node keeps the upper crust. `interface_contacts(maps.interfaces, :moho_eu)` gives the units
+  on both sides of an interface in every column: in the whole Valais, the European Moho has Adriatic mantle above it in
+  5419 columns, and the Conrad lies inside the wedge there.
+- **Checking a mesh.** `check_phase_order(B.Phases; MorclesUnit = B.MorclesUnit)` finds the columns whose phases are
+  out of order from the mantle to the air, e.g. one node of lower crust between two mantles (issue #16).
 - **`depths` and `interfaces`.**
   - *Why:* the solver splits the mesh into blocks only where the material jumps along the whole width. In the Valais
     only the Moho does that everywhere: the Adriatic wedge breaks the Conrad, and the crystalline outcrops break the base
