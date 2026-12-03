@@ -148,12 +148,7 @@ function draw_map!(ax)
     # outline of (b)
     b = BLOCK
     lines!(ax, [b.E[1], b.E[2], b.E[2], b.E[1], b.E[1]], [b.N[1], b.N[1], b.N[2], b.N[2], b.N[1]], color = :black, linewidth = 0.9, linestyle = :dash)
-    text!(ax, b.E[2], b.N[1], text = "(b)", offset = (-2, 2), align = (:right, :bottom), fontsize = 8, font = :bold)
     limits!(ax, MAPBOX.E..., MAPBOX.N...)
-    # panel label in the top-left corner, on a white square (axis-relative coordinates)
-    w = 18 / 455; h = 15 / (455 * (MAPBOX.N[2] - MAPBOX.N[1]) / (MAPBOX.E[2] - MAPBOX.E[1]))
-    poly!(ax, Rect2f(0, 1 - h, w, h), space = :relative, color = :white, strokecolor = :black, strokewidth = 0.6)
-    text!(ax, w / 2, 1 - h / 2, space = :relative, text = "(a)", font = :bold, fontsize = 10, align = (:center, :center))
     return sc
 end
 
@@ -302,6 +297,16 @@ rowsize!(fig.layout, 1, Fixed((W - 55) * (MAPBOX.N[2] - MAPBOX.N[1]) / (MAPBOX.E
 rowsize!(fig.layout, 2, Fixed(12 + (W - 14) / 2 * max(sb[2] / sb[1], sf[2] / sf[1])))
 rowgap!(fig.layout, 4); colgap!(fig.layout, 4)
 resize_to_layout!(fig)
+# labels on white boxes in the map, sized in points from the laid-out axis: (a) in its top-left corner, (b) in the
+# bottom-right corner of the outline of panel (b)
+let vp = ax.scene.viewport[].widths, kx = (MAPBOX.E[2] - MAPBOX.E[1]) / vp[1], ky = (MAPBOX.N[2] - MAPBOX.N[1]) / vp[2]
+    function labelbox!(e0, n0, w, h, s, fs)                           # box from (e0, n0) (bottom-left), w × h points
+        poly!(ax, Rect2f(e0, n0, w * kx, h * ky), color = :white, strokecolor = :black, strokewidth = 0.6)
+        text!(ax, e0 + w * kx / 2, n0 + h * ky / 2, text = s, font = :bold, fontsize = fs, align = (:center, :center))
+    end
+    labelbox!(MAPBOX.E[1], MAPBOX.N[2] - 16ky, 22, 16, "(a)", 10)
+    labelbox!(BLOCK.E[2] - 17kx, BLOCK.N[1], 17, 12.5, "(b)", 8)
+end
 png = joinpath(FIGDIR, "figure1.png"); save(png, fig)
 jpg = joinpath(FIGDIR, "figure1.jpg"); run(`magick $png -quality 90 $jpg`)
 println("written $jpg ($(round(filesize(jpg) / 1e6, digits = 2)) MB), $png; $(round(Int, fig.scene.viewport[].widths[1])) × $(round(Int, fig.scene.viewport[].widths[2])) pt")
