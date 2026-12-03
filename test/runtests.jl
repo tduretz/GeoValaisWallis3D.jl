@@ -292,10 +292,24 @@ using Test, Statistics
         for m in (maps, mapsW, merge(mapsW, (; interface_above = true)))
             @test check_phase_order(valais_model_block(m).Phases).nbad == 0
         end
+        # the Adriatic wedge is an emplaced body: crust may lie below it (the tapered wedge), in the order of the crust above
         Pb = copy(valais_model_block(mapsW).Phases)
-        Pb[2, 2, k] = PHASES.lower_crust                                 # mantle, lower crust, Adriatic mantle (issue #16)
-        R = check_phase_order(Pb)
-        @test R.nbad == 1 && R.columns == 1 && R.examples[1] == (i = 2, j = 2, k = k, below = PHASES.lower_crust, above = PHASES.adriatic_mantle)
+        Pb[2, 2, k] = PHASES.lower_crust                                 # mantle, lower crust, Adriatic mantle: allowed
+        @test check_phase_order(Pb).nbad == 0
+        col(v...) = reshape(Int8[v...], 1, 1, length(v))
+        P1 = col(PHASES.mantle, PHASES.upper_crust, PHASES.adriatic_mantle, PHASES.lower_crust)   # upper crust under lower crust
+        R = check_phase_order(P1)
+        @test R.nbad == 1 && R.columns == 1 && R.examples[1] == (i = 1, j = 1, k = 3, below = PHASES.adriatic_mantle, above = PHASES.lower_crust)
+        @test check_phase_order(col(PHASES.mantle, PHASES.consolidated_sediments, PHASES.adriatic_mantle)).nbad == 1   # wedge over sediments
+        @test check_phase_order(col(PHASES.mantle, PHASES.lower_crust, PHASES.adriatic_mantle, PHASES.upper_crust, PHASES.air)).nbad == 0
+        # the base of the wedge: the European Moho far from the edge of the Adriatic Moho data, rising to it at the edge
+        Ea = [e for e in 10.0:5.0:60.0 for _ in 0.0:5.0:20.0]; Na = [n for _ in 10.0:5.0:60.0 for n in 0.0:5.0:20.0]
+        xw = collect(0.0:1.0:40.0); yw = [10.0]
+        mad = [x >= 5.0 ? -20.0 : NaN for x in xw, _ in yw]; meu = fill(-50.0, length(xw), 1)
+        wb = wedge_base(xw, yw, meu, mad, (Ea, Na); taper = 10.0)
+        @test all(isnan, wb[xw .< 5, 1]) && all(wb[xw .>= 17, 1] .== -50.0)
+        @test wb[xw .== 6.0, 1][1] > -30.0 && issorted(wb[(xw .>= 5) .& (xw .<= 17), 1], rev = true)
+        @test wedge_base(xw, yw, meu, mad, (Ea, Na); taper = 0.0)[xw .>= 5, 1] == meu[xw .>= 5, 1]
         # folded Morcles nappes: upper crust and sediments may alternate inside the Morcles model only
         Pm = fill(Int8(PHASES.upper_crust), 1, 1, 3); Pm[1, 1, 2] = PHASES.consolidated_sediments
         @test check_phase_order(Pm).nbad == 1
