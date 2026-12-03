@@ -128,7 +128,8 @@ layer (`fine_depth` km), 100 m down to the base of the consolidated sediments, 5
   a summation-by-parts grid from edge to edge of the region (`sbp_nodes`, spacing `dx` inside), as SeismicWavePC's
   curvilinear solver needs; the rasters are read at `dx_data` and interpolated bilinearly onto the columns.
 - `interface_above = true`: a node exactly on the base of the consolidated sediments, the Conrad or the Moho takes the
-  material above it (SeismicWavePC's convention for the interfaces of a curvilinear mesh); by default the one below.
+  unit above it in its column (SeismicWavePC's convention for the interfaces of a curvilinear mesh; see
+  [`column_units`](@ref)), e.g. Adriatic mantle on the European Moho under the Adriatic wedge; by default the unit below.
 - `glaciers`, `lakes`: ice and lake water between the topography and the solid surface, as in
   [`valais_model_maps`](@ref). The top level stays the topography, so they lie inside the near-surface layer.
 - `heights = false`: `z` is `nothing` (for meshes too large for one process): [`valais_model_block`](@ref) and
@@ -252,6 +253,7 @@ function curvilinear_density_model(r::ValaisRegion = valais_region(); pad = 20.0
     Threads.@threads for j in 1:ny
         for i in 1:nx
             t = Ic.topo[i, j]
+            cols = Dict((i_f, jf) => column_units(If, i_f, jf) for jf in blk(j), i_f in blk(i))
             for k in 1:nzl
                 # depth range of the dual cell below the topography of the coarse column
                 dtop = t - (k < nzl ? (z[i, j, k] + z[i, j, k + 1]) / 2 : z[i, j, k])
@@ -259,7 +261,7 @@ function curvilinear_density_model(r::ValaisRegion = valais_region(); pad = 20.0
                 s = 0.0
                 for jf in blk(j), i_f in blk(i), m in 1:nsub_z
                     d = max(dtop + (m - 0.5) / nsub_z * (dbot - dtop), 0.0)
-                    s += _model_point(maps, i_f, jf, If.topo[i_f, jf] - d)[4]
+                    s += _model_point(maps, i_f, jf, If.topo[i_f, jf] - d, DEFAULT_VELOCITIES, cols[(i_f, jf)])[4]
                 end
                 rho[i, j, k] = s / (sub^2 * nsub_z)
             end

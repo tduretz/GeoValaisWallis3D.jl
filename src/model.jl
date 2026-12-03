@@ -122,53 +122,203 @@ function valais_model_maps(r::ValaisRegion = valais_region(); dx = 0.25, z = not
     return (; x, y, z, interfaces, morcles = morcles ? read_morcles() : nothing)
 end
 
-"""
-    _model_point(maps, i, j, zk, V = DEFAULT_VELOCITIES) -> (phase, Vp, Vs, Rho, MorclesUnit)
+# ---------------------------------------------------------------------------------------------------------------------
+# The units of a column and their boundaries
+# ---------------------------------------------------------------------------------------------------------------------
 
-Material of the model at the height `zk` (km) in the column `maps.x[i]`, `maps.y[j]` of [`valais_model_maps`](@ref) (or
-[`valais_curvilinear_maps`](@ref)): the rules of [`build_valais_model`](@ref), shared by the rectilinear and the
-curvilinear grids. Above the topography, the phase is `PHASES.air` and the other values are 0. Between the topography and
-the solid surface (`interfaces.solid`), the phase is `PHASES.water` (lakes) or `PHASES.ice` (glaciers). The velocity laws
-of the solid phases take the depth below the solid surface.
+# the interfaces that can bound a unit, and those that are meshed as grid levels of the curvilinear mesh (a node on them
+# follows `interface_above`); a node on the topography, the solid surface or the bedrock always takes the unit below
+const _BOUNDARIES = (:topo, :solid, :bed, :base_cs, :conrad, :moho_eu, :moho_ad)
 """
+The interfaces of [`model_interfaces`](@ref) that can be grid levels of a curvilinear mesh: a node exactly on one of
+them follows `interface_above` (see [`column_units`](@ref)).
+"""
+const MESHED_INTERFACES = (:base_cs, :conrad, :moho_eu, :moho_ad)
+
+# the material rules, strictly inside the units (away from any interface): the only definition of which unit lies where
+function _phase_inside(I, i, j, z)
+    z > I.topo[i, j] && return PHASES.air
+    if haskey(I, :solid) && z > I.solid[i, j]
+        return I.water[i, j] > 0 ? PHASES.water : PHASES.ice
+    end
+    z > I.bed[i, j] && return PHASES.quaternary
+    z > I.base_cs[i, j] && return PHASES.consolidated_sediments
+    mad, meu = I.moho_ad[i, j], I.moho_eu[i, j]
+    !isnan(mad) && meu < z < mad && return PHASES.adriatic_mantle     # Adriatic wedge (Ivrea), below the sediments
+    z > I.conrad[i, j] && return PHASES.upper_crust
+    z > meu && return PHASES.lower_crust
+    return PHASES.mantle
+end
+
+"""
+    column_units(interfaces, i, j) -> Vector{NamedTuple{(:phase, :top, :bottom)}}
+
+The units of the column `i`, `j` of the interfaces of [`model_interfaces`](@ref), from the top (air, `top = Inf`) to the
+bottom (`bottom = -Inf`): the phase of each and the heights (km) of its top and bottom. Units of zero thickness are left
+out, so two consecutive units always differ and each boundary between them is a contact of the model, e.g. the European
+Moho is a contact of lower crust over mantle, or of Adriatic mantle over mantle under the Adriatic wedge. See
+[`interface_contacts`](@ref) for the units on both sides of an interface over a whole map.
+
+The units and their contacts are explicit, as in the Structural Topology Model of Monti et al. (2026,
+doi:10.5194/egusphere-2026-5626): a column is a simple case of its graph of units and boundaries.
+
+[`valais_model_block`](@ref) takes the phase of a node from this stack: a node exactly on a boundary takes the unit
+below it, or with `interface_above` the unit above it if the boundary is one of the meshed interfaces
+(`MESHED_INTERFACES`) and that unit is not air. The Morcles model then replaces the units below the bedrock surface in
+its box.
+"""
+function column_units(I, i, j)
+    zs = Float64[]
+    for s in _BOUNDARIES
+        haskey(I, s) || continue
+        v = Float64(I[s][i, j])
+        isnan(v) || push!(zs, v)
+    end
+    sort!(unique!(zs); rev = true)
+    units = NamedTuple{(:phase, :top, :bottom), Tuple{Int8, Float64, Float64}}[]
+    for n in 0:length(zs)
+        top = n == 0 ? Inf : zs[n]
+        bot = n == length(zs) ? -Inf : zs[n + 1]
+        ph = Int8(_phase_inside(I, i, j, n == 0 ? bot + 1 : n == length(zs) ? top - 1 : (top + bot) / 2))
+        if !isempty(units) && units[end].phase == ph
+            units[end] = (phase = ph, top = units[end].top, bottom = bot)    # not a contact: same unit on both sides
+        else
+            push!(units, (phase = ph, top, bottom = bot))
+        end
+    end
+    return units
+end
+
+# the unit below the height z (the unit that contains z, or the one below a boundary at z) and the unit above it
+_unit_below(col, z) = col[findfirst(u -> z > u.bottom, col)].phase
+_unit_above(col, z) = col[findlast(u -> z < u.top, col)].phase
+
+# whether the height z is exactly on a meshed interface of the column
+_on_meshed(I, i, j, z) = z == I.base_cs[i, j] || z == I.conrad[i, j] || z == I.moho_eu[i, j] || z == I.moho_ad[i, j]
+
+"""
+    interface_contacts(interfaces, name) -> (; below, above)
+
+The phases on both sides of the interface `name` (e.g. `:moho_eu`, `:conrad`, `:base_cs`) of [`model_interfaces`](@ref) in
+every column: matrices of the phase just below and just above it ([`column_units`](@ref)). Where both are the same, the
+interface is not a contact of the model there (e.g. the Adriatic Moho inside the consolidated sediments). Where the
+interface is `NaN`, both are -1.
+"""
+function interface_contacts(I, name::Symbol)
+    S = I[name]
+    below = fill(Int8(-1), size(S)); above = fill(Int8(-1), size(S))
+    Threads.@threads for j in axes(S, 2)
+        for i in axes(S, 1)
+            isnan(S[i, j]) && continue
+            col = column_units(I, i, j)
+            below[i, j] = _unit_below(col, S[i, j]); above[i, j] = _unit_above(col, S[i, j])
+        end
+    end
+    return (; below, above)
+end
+
 # velocity law of a phase: from `V`, or the default for ice and water when `V` (user laws) has none
 _law(V, name) = haskey(V, name) ? V[name] : DEFAULT_VELOCITIES[name]
 
-function _model_point(maps, i, j, zk, V = DEFAULT_VELOCITIES)
+# velocity law and 3D-ALPS density of a solid phase below the solid surface
+function _phase_law(V, I, i, j, ph)
+    ph == PHASES.quaternary             && return V.quaternary, NaN
+    ph == PHASES.consolidated_sediments && return V.consolidated_sediments, I.rho_cs[i, j]
+    ph == PHASES.upper_crust            && return V.upper_crust, I.rho_uc[i, j]
+    ph == PHASES.lower_crust            && return V.lower_crust, I.rho_lc[i, j]
+    ph == PHASES.adriatic_mantle        && return V.adriatic_mantle, I.rho_lm[i, j]
+    return V.mantle, I.rho_lm[i, j]
+end
+
+"""
+    _model_point(maps, i, j, zk, V = DEFAULT_VELOCITIES, col = column_units(maps.interfaces, i, j))
+        -> (phase, Vp, Vs, Rho, MorclesUnit)
+
+Material of the model at the height `zk` (km) in the column `maps.x[i]`, `maps.y[j]` of [`valais_model_maps`](@ref) (or
+[`valais_curvilinear_maps`](@ref)): the rules of [`build_valais_model`](@ref), shared by the rectilinear and the
+curvilinear grids. The phase comes from the units of the column (`col`, [`column_units`](@ref)). Above the topography,
+the phase is `PHASES.air` and the other values are 0. Between the topography and the solid surface
+(`interfaces.solid`), the phase is `PHASES.water` (lakes) or `PHASES.ice` (glaciers). The velocity laws of the solid
+phases take the depth below the solid surface.
+"""
+function _model_point(maps, i, j, zk, V = DEFAULT_VELOCITIES, col = column_units(maps.interfaces, i, j))
     I, mm = maps.interfaces, maps.morcles
+    ph = _unit_below(col, zk)
+    # with `interface_above` (curvilinear meshes for SeismicWavePC), a node on a meshed interface takes the unit above
+    if get(maps, :interface_above, false) && _on_meshed(I, i, j, zk)
+        a = _unit_above(col, zk)
+        a == PHASES.air || (ph = a)
+    end
+    ph == PHASES.air && return (Int8(PHASES.air), 0f0, 0f0, 0f0, Int8(0))
     t = I.topo[i, j]
-    zk > t && return (Int8(PHASES.air), 0f0, 0f0, 0f0, Int8(0))
-    sf = haskey(I, :solid) ? I.solid[i, j] : t
-    if zk > sf                                 # lake water or glacier ice
-        ph, law = I.water[i, j] > 0 ? (PHASES.water, _law(V, :water)) : (PHASES.ice, _law(V, :ice))
+    if ph == PHASES.water || ph == PHASES.ice   # lake water or glacier ice
+        law = _law(V, ph == PHASES.water ? :water : :ice)
         vp, vs = velocity(law, t - zk)
         return (Int8(ph), Float32(vp), Float32(vs), Float32(law.rho), Int8(0))
     end
-    d = sf - zk                                # depth below the solid surface
-    mu = mm === nothing ? Int8(0) : morcles_unit_at(mm, maps.x[i], maps.y[j], zk)
-    mad = I.moho_ad[i, j]; meu = I.moho_eu[i, j]
-    # a node exactly on the base of the consolidated sediments, the Conrad or the Moho: the material below it, or with
-    # `interface_above` (curvilinear meshes for SeismicWavePC) the one above
-    ab = get(maps, :interface_above, false)
-    above(a, b) = ab ? a >= b : a > b
-    ph, law, rho = if zk > I.bed[i, j]
-        PHASES.quaternary, V.quaternary, NaN
-    elseif mu > 0
-        mu == 1 ? (PHASES.upper_crust, V.upper_crust, I.rho_uc[i, j]) :
-                  (PHASES.consolidated_sediments, V.consolidated_sediments, I.rho_cs[i, j])
-    elseif above(zk, I.base_cs[i, j])
-        PHASES.consolidated_sediments, V.consolidated_sediments, I.rho_cs[i, j]
-    elseif !isnan(mad) && mad > meu && meu < zk <= mad
-        PHASES.adriatic_mantle, V.adriatic_mantle, I.rho_lm[i, j]
-    elseif above(zk, I.conrad[i, j])
-        PHASES.upper_crust, V.upper_crust, I.rho_uc[i, j]
-    elseif above(zk, meu)
-        PHASES.lower_crust, V.lower_crust, I.rho_lc[i, j]
-    else
-        PHASES.mantle, V.mantle, I.rho_lm[i, j]
+    d = (haskey(I, :solid) ? I.solid[i, j] : t) - zk     # depth below the solid surface
+    # the Morcles model replaces the units below the bedrock surface in its box (a lower-order unit of the sediments and
+    # the upper crust)
+    mu = Int8(0)
+    if mm !== nothing && ph != PHASES.quaternary
+        mu = morcles_unit_at(mm, maps.x[i], maps.y[j], zk)
+        mu > 0 && (ph = mu == 1 ? PHASES.upper_crust : PHASES.consolidated_sediments)
     end
+    law, rho = _phase_law(V, I, i, j, ph)
     vp, vs = velocity(law, d)
-    return (Int8(ph), Float32(vp), Float32(vs), Float32(isnan(law.rho) ? rho : law.rho), zk <= I.bed[i, j] ? mu : Int8(0))
+    return (Int8(ph), Float32(vp), Float32(vs), Float32(isnan(law.rho) ? rho : law.rho), mu)
+end
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Check of the order of the phases in the columns of a model
+# ---------------------------------------------------------------------------------------------------------------------
+
+# rank of each phase from the bottom of a column to the top (index: phase + 1); upward, the rank never decreases
+const _PHASE_RANK = let r = zeros(Int, length(PHASES))
+    for (p, k) in ((:mantle, 1), (:adriatic_mantle, 2), (:lower_crust, 3), (:upper_crust, 4),
+                   (:consolidated_sediments, 5), (:quaternary, 6), (:ice, 7), (:water, 7), (:air, 8))
+        r[PHASES[p] + 1] = k
+    end
+    Tuple(r)
+end
+
+"""
+    check_phase_order(Phases; MorclesUnit = nothing, maxreport = 20) -> (; nbad, columns, examples)
+
+Check the order of the phases in every column of a model (`Phases` of [`valais_model_block`](@ref), on a rectilinear
+grid or a curvilinear mesh; the third index goes upward). From the bottom to the top of a column, the phases follow
+
+    mantle → Adriatic mantle → lower crust → upper crust → consolidated sediments → Quaternary → ice or water → air
+
+and any of them may be missing. Two nodes one above the other are a violation if the upper one is lower in this order,
+e.g. lower crust over Adriatic mantle under mantle (one node of lower crust between two mantles). With `MorclesUnit`,
+upper crust and consolidated sediments may alternate where either node is in the Morcles model (its nappes are folded).
+The order plays the role of the Structural Level of Monti et al. (2026, doi:10.5194/egusphere-2026-5626), fixed here
+for the units of the model.
+
+Returns the number of violating pairs of nodes `nbad`, the number of `columns` with at least one, and up to `maxreport`
+`examples` `(i, j, k, below, above)`, `k` the lower node of the pair.
+"""
+function check_phase_order(Phases::AbstractArray{<:Integer, 3}; MorclesUnit = nothing, maxreport = 20)
+    nx, ny, nz = size(Phases)
+    cs, uc = PHASES.consolidated_sediments, PHASES.upper_crust
+    ex = NamedTuple{(:i, :j, :k, :below, :above), Tuple{Int, Int, Int, Int8, Int8}}[]
+    nbad = 0; columns = 0
+    for j in 1:ny, i in 1:nx
+        bad_col = false
+        for k in 1:nz - 1
+            a, b = Phases[i, j, k], Phases[i, j, k + 1]
+            _PHASE_RANK[b + 1] >= _PHASE_RANK[a + 1] && continue
+            if MorclesUnit !== nothing && (MorclesUnit[i, j, k] > 0 || MorclesUnit[i, j, k + 1] > 0) &&
+               a in (cs, uc) && b in (cs, uc)
+                continue
+            end
+            nbad += 1; bad_col = true
+            length(ex) < maxreport && push!(ex, (i = i, j = j, k = k, below = Int8(a), above = Int8(b)))
+        end
+        columns += bad_col
+    end
+    return (; nbad, columns, examples = ex)
 end
 
 """
@@ -192,14 +342,17 @@ function valais_model_block(maps, ix = eachindex(maps.x), iy = eachindex(maps.y)
     Morc = zeros(Int8, nx, ny, nz)
     Threads.@threads for jl in 1:ny
         j = iy[jl]
-        for il in 1:nx, k in 1:nz
+        for il in 1:nx
             i = ix[il]
-            zk = z isa AbstractVector ? z[k] : loc ? z[il, jl, k] : z[i, j, k]
-            ph, vp, vs, rho, mu = _model_point(maps, i, j, zk, velocities)
-            ph == PHASES.air && continue                       # air (set to air_value below)
-            Phases[il, jl, k] = ph
-            Vp[il, jl, k] = vp; Vs[il, jl, k] = vs; Rho[il, jl, k] = rho
-            Morc[il, jl, k] = mu
+            col = column_units(maps.interfaces, i, j)
+            for k in 1:nz
+                zk = z isa AbstractVector ? z[k] : loc ? z[il, jl, k] : z[i, j, k]
+                ph, vp, vs, rho, mu = _model_point(maps, i, j, zk, velocities, col)
+                ph == PHASES.air && continue                   # air (set to air_value below)
+                Phases[il, jl, k] = ph
+                Vp[il, jl, k] = vp; Vs[il, jl, k] = vs; Rho[il, jl, k] = rho
+                Morc[il, jl, k] = mu
+            end
         end
     end
     air = Phases .== PHASES.air

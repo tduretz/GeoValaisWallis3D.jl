@@ -14,6 +14,9 @@
 - Truttmann, S., Diehl, T., Herwegh, M. (2023). Hypocenter-based 3D imaging of active faults: method and applications
   in the southwestern Swiss Alps. *J. Geophys. Res. Solid Earth* 128, e2023JB026352, doi:10.1029/2023JB026352.
   Data: doi:10.5281/zenodo.7855039.
+- Monti, R., Hussain, W., Monopoli, B., Herwegh, M., Drvoderić, S., Furlan, M., Musso Piantelli, F., Dal Piaz, G.,
+  Bistacchi, A. (2026). The Structural Topology Model: a topology–ontology framework for assigning geological legends
+  in 3D and 2D geomodelling. *EGUsphere* [preprint], doi:10.5194/egusphere-2026-5626.
 - Fäh, D., et al. (2011). ECOS-09 Earthquake Catalogue of Switzerland, Release 2011. Swiss Seismological Service, ETH
   Zurich.
 - swisstopo: swissALTIRegio; swissBEDROCK; swissBATHY3D; Tectonic Map of Switzerland 1:500 000.

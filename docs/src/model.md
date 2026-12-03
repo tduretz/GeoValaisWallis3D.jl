@@ -26,6 +26,29 @@ Swiss LV95 (EPSG:2056), km (`x` easting, `y` northing, `z` elevation). The grids
 - Inside the Morcles model box, its formations override the geology below the bedrock surface
   (basement → upper crust, sedimentary units → consolidated sediments; field `MorclesUnit`).
 
+## Units, contacts and their order
+
+The rules above are written once, as a stack of units in each column. This follows two ideas of the Structural
+Topology Model (STM) of Monti et al. (2026, [doi:10.5194/egusphere-2026-5626](https://doi.org/10.5194/egusphere-2026-5626)).
+It is a simple version of them, for a model that is mostly layered:
+
+- **Units and the boundaries between them are explicit** (STM: a graph of units and boundaries, each boundary with the
+  units on its two sides). [`column_units`](@ref) lists the units of a column from the air to the mantle with their
+  tops and bottoms. [`interface_contacts`](@ref) gives the units on both sides of an interface in every column. An
+  interface is a contact only where they differ. For example, the European Moho is a contact of lower crust over
+  mantle, but of Adriatic mantle over mantle under the Adriatic wedge, where the Conrad lies inside the wedge and is no
+  contact at all. A node exactly on a boundary takes the unit below it, or with `interface_above` the unit above it
+  (never air). This convention follows from the contact, so it cannot place a unit where it does not lie: before, the
+  Moho under the wedge got one node of lower crust between two mantles (issue #16).
+- **The units follow an order** (STM: the Structural Level, a scalar field that orders units from deep to shallow).
+  Here the order is fixed: mantle → Adriatic mantle → lower crust → upper crust → consolidated sediments → Quaternary
+  → ice or water → air. [`check_phase_order`](@ref) finds the columns of any model or mesh whose phases break it.
+  Inside the Morcles model, upper crust and consolidated sediments may alternate, because the nappes are folded. In STM
+  terms, Morcles is a set of lower-order units nested in two higher-order ones.
+
+Not taken from STM: conformable or unconformable boundaries (no foliation data in the model) and Structural Domains
+(e.g. fault damage zones as volumes).
+
 ## Fields
 
 `Phases`, `Vp`, `Vs` (km/s), `Rho` (kg/m³; 3D-ALPS densities), `Temperature` (°C, 3D-ALPS-TR), `MorclesUnit`.
