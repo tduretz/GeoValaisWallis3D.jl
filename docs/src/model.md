@@ -25,6 +25,11 @@ Swiss LV95 (EPSG:2056), km (`x` easting, `y` northing, `z` elevation). The grids
 - Upper/lower crust boundary at the 3D-ALPS fraction of crystalline-crust thickness, scaled to the Spada Moho.
 - Inside the Morcles model box, its formations override the geology below the bedrock surface
   (basement → upper crust, sedimentary units → consolidated sediments; field `MorclesUnit`).
+- Adriatic mantle wedge (Ivrea body): below the Adriatic Moho of Spada et al. (2013), which exists only in the
+  south-east corner. Its base ([`wedge_base`](@ref)) is the European Moho at more than `wedge_taper` km (default 20) from
+  the western edge of the Adriatic Moho data, and rises linearly to the Adriatic Moho at that edge. The wedge thus thins
+  to a tip, with European crust below it, instead of ending in a vertical wall where the data stop (about 34 km high,
+  from 19 to 53 km depth). In the region, the wedge is at most 25 km thick and does not reach the European Moho.
 
 ## Units, contacts and their order
 
@@ -35,14 +40,14 @@ It is a simple version of them, for a model that is mostly layered:
 - **Units and the boundaries between them are explicit** (STM: a graph of units and boundaries, each boundary with the
   units on its two sides). [`column_units`](@ref) lists the units of a column from the air to the mantle with their
   tops and bottoms. [`interface_contacts`](@ref) gives the units on both sides of an interface in every column. An
-  interface is a contact only where they differ. For example, the European Moho is a contact of lower crust over
-  mantle, but of Adriatic mantle over mantle under the Adriatic wedge, where the Conrad lies inside the wedge and is no
-  contact at all. A node exactly on a boundary takes the unit below it, or with `interface_above` the unit above it
+  interface is a contact only where they differ. For example, the base of the Adriatic wedge is a contact of Adriatic
+  mantle over upper crust or over lower crust, and the Conrad is no contact where it lies inside the wedge. A node exactly on a boundary takes the unit below it, or with `interface_above` the unit above it
   (never air). This convention follows from the contact, so it cannot place a unit where it does not lie: before, the
   Moho under the wedge got one node of lower crust between two mantles (issue #16).
 - **The units follow an order** (STM: the Structural Level, a scalar field that orders units from deep to shallow).
-  Here the order is fixed: mantle → Adriatic mantle → lower crust → upper crust → consolidated sediments → Quaternary
-  → ice or water → air. [`check_phase_order`](@ref) finds the columns of any model or mesh whose phases break it.
+  Here the order is fixed: mantle → lower crust → upper crust → consolidated sediments → Quaternary → ice or water →
+  air. [`check_phase_order`](@ref) finds the columns of any model or mesh whose phases break it. The Adriatic mantle
+  wedge is an emplaced body, not a layer of this order: it lies over the mantle or the crust, below the sediments.
   Inside the Morcles model, upper crust and consolidated sediments may alternate, because the nappes are folded. In STM
   terms, Morcles is a set of lower-order units nested in two higher-order ones.
 
