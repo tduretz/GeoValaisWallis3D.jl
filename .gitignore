@@ -13,3 +13,7 @@ Manifest.toml
 # Downloaded raw data and generated model outputs
 /data/raw/
 /data/output/
+# Documentation: build output, Node packages, images copied from figures/ by docs/make.jl
+/docs/node_modules/
+/docs/package-lock.json
+/docs/src/figures/

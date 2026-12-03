@@ -1,0 +1,34 @@
+/* Loaded after the default styles of DocumenterVitepress: only what this site needs. */
+
+/* The hero image is wide (a fence diagram): give it more width than the default square box. */
+@media (min-width: 960px) {
+  .VPHero .image-container {
+    width: 480px;
+    height: 320px;
+  }
+
+  .VPHero .image-src {
+    max-width: 480px;
+    max-height: 300px;
+  }
+}
+
+/* Wide tables (data sources, meshes) scroll instead of overflowing the page. */
+.vp-doc table {
+  display: block;
+  overflow-x: auto;
+}
+
+/* Figures: slightly rounded corners. */
+.vp-doc img {
+  border-radius: 8px;
+}
+
+/* Wider text column on wide screens: the figures are 2000 px wide. Only for the default layout: the reader's
+   choice in the layout menu (book icon) still applies. */
+@media (min-width: 1440px) {
+  body:not(.VPNolebaseEnhancedReadabilitiesLayoutSwitchFullWidth):not(.VPNolebaseEnhancedReadabilitiesLayoutSwitchBothWidthAdjustable)
+    .VPDoc.has-aside .content-container {
+    max-width: 840px;
+  }
+}
