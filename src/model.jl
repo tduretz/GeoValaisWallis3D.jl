@@ -129,6 +129,10 @@ end
 # the interfaces that can bound a unit, and those that are meshed as grid levels of the curvilinear mesh (a node on them
 # follows `interface_above`); a node on the topography, the solid surface or the bedrock always takes the unit below
 const _BOUNDARIES = (:topo, :solid, :bed, :base_cs, :conrad, :moho_eu, :moho_ad)
+"""
+The interfaces of [`model_interfaces`](@ref) that can be grid levels of a curvilinear mesh: a node exactly on one of
+them follows `interface_above` (see [`column_units`](@ref)).
+"""
 const MESHED_INTERFACES = (:base_cs, :conrad, :moho_eu, :moho_ad)
 
 # the material rules, strictly inside the units (away from any interface): the only definition of which unit lies where
@@ -213,17 +217,6 @@ function interface_contacts(I, name::Symbol)
     return (; below, above)
 end
 
-"""
-    _model_point(maps, i, j, zk, V = DEFAULT_VELOCITIES, col = column_units(maps.interfaces, i, j))
-        -> (phase, Vp, Vs, Rho, MorclesUnit)
-
-Material of the model at the height `zk` (km) in the column `maps.x[i]`, `maps.y[j]` of [`valais_model_maps`](@ref) (or
-[`valais_curvilinear_maps`](@ref)): the rules of [`build_valais_model`](@ref), shared by the rectilinear and the
-curvilinear grids. The phase comes from the units of the column (`col`, [`column_units`](@ref)). Above the topography,
-the phase is `PHASES.air` and the other values are 0. Between the topography and the solid surface
-(`interfaces.solid`), the phase is `PHASES.water` (lakes) or `PHASES.ice` (glaciers). The velocity laws of the solid
-phases take the depth below the solid surface.
-"""
 # velocity law of a phase: from `V`, or the default for ice and water when `V` (user laws) has none
 _law(V, name) = haskey(V, name) ? V[name] : DEFAULT_VELOCITIES[name]
 
@@ -237,6 +230,17 @@ function _phase_law(V, I, i, j, ph)
     return V.mantle, I.rho_lm[i, j]
 end
 
+"""
+    _model_point(maps, i, j, zk, V = DEFAULT_VELOCITIES, col = column_units(maps.interfaces, i, j))
+        -> (phase, Vp, Vs, Rho, MorclesUnit)
+
+Material of the model at the height `zk` (km) in the column `maps.x[i]`, `maps.y[j]` of [`valais_model_maps`](@ref) (or
+[`valais_curvilinear_maps`](@ref)): the rules of [`build_valais_model`](@ref), shared by the rectilinear and the
+curvilinear grids. The phase comes from the units of the column (`col`, [`column_units`](@ref)). Above the topography,
+the phase is `PHASES.air` and the other values are 0. Between the topography and the solid surface
+(`interfaces.solid`), the phase is `PHASES.water` (lakes) or `PHASES.ice` (glaciers). The velocity laws of the solid
+phases take the depth below the solid surface.
+"""
 function _model_point(maps, i, j, zk, V = DEFAULT_VELOCITIES, col = column_units(maps.interfaces, i, j))
     I, mm = maps.interfaces, maps.morcles
     ph = _unit_below(col, zk)

@@ -142,7 +142,7 @@ using Test, Statistics
         f = tempname() * ".tif"
         GeoValaisWallis3D.AG.create(f; driver = GeoValaisWallis3D.AG.getdriver("GTiff"), width = 10, height = 5,
                                     nbands = 1, dtype = Float32) do ds
-            GeoValaisWallis3D.AG.setgeotransform!(ds, [2_600_000.0, 10.0, 0.0, 1_200_050.0, 0.0, -10.0])
+            GeoValaisWallis3D._setgeotransform!(ds, [2_600_000.0, 10.0, 0.0, 1_200_050.0, 0.0, -10.0])
             b = GeoValaisWallis3D.AG.getband(ds, 1)
             GeoValaisWallis3D.AG.setnodatavalue!(b, -9999.0)
             # cell 1 (5 × 5 pixels): 20 pixels at 1000 m, 5 without data; cell 2: 4 pixels at 2000 m
@@ -300,6 +300,19 @@ using Test, Statistics
                  (; topo = fill(1.0, 13, 13), base_cs = fill(-1.0, 13, 13), conrad = fill(-15.0, 13, 13), moho_eu = fill(-35.0, 13, 13)),
                  -60.0; depths = (1.0,), interfaces = (:conrad, :moho)); dz = (0.1, 1.0, 2.0, 5.0), spacing = :sbp)
         @test all(>=(12), L2.nz) && L2.z[1, 1, L2.levels.moho] ≈ -35.0
+        # a block of columns away from the edges of the domain (the columns of an interior MPI rank): its heights are those of
+        # the whole mesh, bit for bit, and its top level is the topography (a node above it would be air)
+        xs, ys = sbp_nodes(2565.0, 2625.0, 61), sbp_nodes(1100.0, 1150.0, 49)
+        ts = [1.5 + 0.9sin(0.37x) * cos(0.23y) for x in xs, y in ys]
+        Is = (; topo = ts, base_cs = ts .- 4.0, conrad = fill(-15.3, 61, 49), moho_eu = [-35.0 + 0.8sin(0.11x + 0.07y) for x in xs, y in ys])
+        Ss = meshing_surfaces(Is, -60.0; depths = (1.0,), interfaces = (:conrad, :moho))
+        Ls = curvilinear_levels(xs, ys, Ss; dz = (0.1, 1.0, 2.0, 5.0), spacing = :sbp)
+        @test Ls.z[:, :, end] == ts
+        for (ix, iy) in ((20:40, 15:35), (1:30, 15:35), (20:61, 1:49))
+            Lb = curvilinear_levels(xs[ix], ys[iy], map(h -> h[ix, iy], Ss); nz = Ls.nz, spacing = :sbp)
+            @test Lb.z == Ls.z[ix, iy, :]
+            @test Lb.z[:, :, end] == ts[ix, iy]
+        end
 
         # Bouguer contrast: topography masses against 2670 kg/m³; no contrast in the uniform mantle below the deepest Moho
         c = curvilinear_bouguer_contrast(z, valais_model_block(maps).Rho)
