@@ -240,3 +240,63 @@ function beachball(strike, dip, rake; n = 61)
     end
     return collect(x), collect(y), pol
 end
+
+# ECOS-09 (Swiss Seismological Service): the macroseismic intensities of a historical earthquake, an HTML table per event
+const ECOS09_INTENSITIES = "https://ecos09.seismo.ethz.ch/intensities.html?id="
+
+"""
+    fetch_macroseismic(id = -30036; cache = true)
+        -> NamedTuple of vectors (place, country, lon, lat, E, N, intensity, itext)
+
+The macroseismic intensities assigned to the places that felt a historical earthquake, from the Earthquake Catalogue of
+Switzerland ECOS-09 (Fäh et al. 2011, Swiss Seismological Service; [ecos09.seismo.ethz.ch](https://ecos09.seismo.ethz.ch)).
+`id` is the ECOS-09 event id; the default, −30036, is the Sierre earthquake of 25 January 1946 (Mw 5.8, 243 places).
+`E`, `N` are LV95 km. `intensity` is numeric (EMS-98 / MSK; a range such as "IV-V" gives 4.5, "felt" gives NaN) and
+`itext` keeps the catalogue's value. The table is downloaded once and cached in `data/raw/ecos09_intensities_<id>.html`.
+"""
+function fetch_macroseismic(id::Real = -30036; cache = true)
+    mkpath(datadir("raw"))
+    tag = string(round(Int, id))
+    file = datadir("raw", "ecos09_intensities_$(tag).html")
+    if !(cache && isfile(file))
+        url = ECOS09_INTENSITIES * "$(tag).00000"
+        @info "Downloading the ECOS-09 macroseismic intensities of event $(tag) ..."
+        Downloads.download(url, file)
+    end
+    return _parse_ecos09_intensities(read(file, String))
+end
+
+const _ROMAN = Dict("I" => 1, "II" => 2, "III" => 3, "IV" => 4, "V" => 5, "VI" => 6, "VII" => 7, "VIII" => 8, "IX" => 9,
+                    "X" => 10, "XI" => 11, "XII" => 12)
+# "VII" -> 7, "IV-V" -> 4.5, anything else (e.g. "felt") -> NaN
+function _intensity_value(s)
+    p = split(strip(s), '-')
+    all(in(keys(_ROMAN)), p) || return NaN
+    return sum(_ROMAN[q] for q in p) / length(p)
+end
+
+# HTML entities of the place names (accented letters, &amp;, numeric)
+const _ENTITIES = Dict("amp" => "&", "quot" => "\"", "apos" => "'", "lt" => "<", "gt" => ">", "nbsp" => " ",
+    "agrave" => "à", "aacute" => "á", "acirc" => "â", "auml" => "ä", "egrave" => "è", "eacute" => "é", "ecirc" => "ê",
+    "euml" => "ë", "igrave" => "ì", "iacute" => "í", "icirc" => "î", "iuml" => "ï", "ograve" => "ò", "oacute" => "ó",
+    "ocirc" => "ô", "ouml" => "ö", "ugrave" => "ù", "uacute" => "ú", "ucirc" => "û", "uuml" => "ü", "ccedil" => "ç",
+    "Agrave" => "À", "Eacute" => "É", "Egrave" => "È", "Auml" => "Ä", "Ouml" => "Ö", "Uuml" => "Ü", "szlig" => "ß")
+function _unescape(s)
+    s = replace(s, r"&#(\d+);" => m -> string(Char(parse(Int, m[3:end-1]))))
+    return replace(s, r"&([A-Za-z]+);" => m -> get(_ENTITIES, m[2:end-1], m))
+end
+
+# rows of 8 cells: post code, place, country, lat, lon, CH x, CH y (LV03 km), intensity
+function _parse_ecos09_intensities(html::AbstractString)
+    place = String[]; country = String[]; lat = Float64[]; lon = Float64[]; itext = String[]
+    for r in eachmatch(r"<tr[^>]*>(.*?)</tr>"s, html)
+        c = [strip(_unescape(replace(m.captures[1], r"<[^>]+>" => ""))) for m in eachmatch(r"<td[^>]*>(.*?)</td>"s, r.captures[1])]
+        length(c) == 8 || continue
+        la, lo = tryparse(Float64, c[4]), tryparse(Float64, c[5])
+        (la === nothing || lo === nothing) && continue
+        push!(place, c[2]); push!(country, c[3]); push!(lat, la); push!(lon, lo); push!(itext, c[8])
+    end
+    isempty(place) && error("fetch_macroseismic: no intensities found in the ECOS-09 page")
+    E, N = lonlat_to_lv95(lon, lat)
+    return (; place, country, lon, lat, E, N, intensity = _intensity_value.(itext), itext)
+end

@@ -172,6 +172,15 @@ using Test, Statistics
     end
 
     @testset "seismicity and focal mechanisms" begin
+        # ECOS-09 macroseismic intensities: rows of 8 cells, Roman numerals, ranges, "felt", HTML entities
+        html = """<table><tr><td>Macroseismic intensity</td></tr>
+            <tr><td>3960</td><td>Sierre</td><td>CH</td><td align="left">46.294</td><td align="left">7.533</td><td>607.0</td><td>127.0</td><td>VIII</td></tr>
+            <tr bgcolor="#EDEDED"><td>1950</td><td>Pra Comb&egrave;re VS</td><td>CH</td><td>46.324</td><td>7.436</td><td>599.8</td><td>130.3</td><td>IV-V</td></tr>
+            <tr><td>7550</td><td>Scuol</td><td>CH</td><td>46.796</td><td>10.3</td><td>817.0</td><td>186.0</td><td>felt</td></tr></table>"""
+        Mi = GeoValaisWallis3D._parse_ecos09_intensities(html)
+        @test Mi.place == ["Sierre", "Pra Combère VS", "Scuol"] && Mi.itext == ["VIII", "IV-V", "felt"]
+        @test Mi.intensity[1:2] == [8.0, 4.5] && isnan(Mi.intensity[3])
+        @test isapprox(Mi.E[1], 2607.3; atol = 0.1) && isapprox(Mi.N[1], 1127.0; atol = 0.1)
         # SED FDSN text: type and magnitude filters, region in LV95
         txt = ["#EventID|Time|Latitude|Longitude|Depth/km|Author|Catalog|Contributor|ContributorID|MagType|Magnitude|MagAuthor|EventLocationName|EventType",
                "a|2020-02-25T14:39:03|46.30722|7.36685|3.26|x||SED|a|MLh|0.91|x|Sion VS|earthquake",
