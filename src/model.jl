@@ -25,15 +25,19 @@ Layer interfaces on the LV95 grid `x`, `y` from the combined data sets:
               0 thickness outside CH)
 - `base_cs` : base of consolidated sediments = min(bedrock, 3D-ALPS top of upper crust)
 - `moho_eu`, `moho_ad` : European / Adriatic Moho (Spada et al. 2013)
+- `wedge_base` : base of the Adriatic mantle wedge (Ivrea body), where `moho_ad` exists: the European Moho, except within
+             `wedge_taper` km (default 20) of the western edge of the Spada et al. Adriatic Moho, where it rises linearly to
+             the Adriatic Moho, so that the wedge thins to a tip with European crust below it (see [`wedge_base`](@ref))
 - `conrad`  : upper/lower crust boundary, placed at the 3D-ALPS fraction of the crystalline crust
              thickness between `base_cs` and the Spada Moho
 - `rho_*`   : 3D-ALPS densities of consolidated sediments, upper/lower crust, mantle
 """
-function model_interfaces(x, y, topo, tmud; ice = nothing, water = nothing)
+function model_interfaces(x, y, topo, tmud; ice = nothing, water = nothing, wedge_taper = 20.0)
     Ee, Ne, Ze = read_moho_spada(1)
     Ea, Na, Za = read_moho_spada(2)
     moho_eu = interpolate_scattered(Ee, Ne, Ze, x, y; radius = 7.5)
     moho_ad = interpolate_scattered(Ea, Na, Za, x, y; radius = 7.5, maxdist = 5.0)
+    wbase = wedge_base(x, y, moho_eu, moho_ad, (Ea, Na); taper = wedge_taper)
     a = alps3d_on_grid(x, y)
     t = replace(topo, NaN => 0.0)
     q = clamp.(replace(tmud, NaN => 0.0), 0.0, Inf)
@@ -45,7 +49,68 @@ function model_interfaces(x, y, topo, tmud; ice = nothing, water = nothing)
     f = clamp.((a.top_uc .- a.top_lc) ./ (a.top_uc .- a.top_lm), 0.05, 0.95)
     conrad = base_cs .- f .* (base_cs .- moho_eu)
     return (; topo = t, ice = h, water = w, solid, bed, quat_thickness = q, base_cs, conrad, moho_eu, moho_ad,
-            rho_cs = a.rho_cs, rho_uc = a.rho_uc, rho_lc = a.rho_lc, rho_lm = a.rho_lm)
+            wedge_base = wbase, rho_cs = a.rho_cs, rho_uc = a.rho_uc, rho_lc = a.rho_lc, rho_lm = a.rho_lm)
+end
+
+"""
+    wedge_base(x, y, moho_eu, moho_ad, (Ea, Na); taper = 20.0, dx_edge = 1.0) -> Matrix
+
+Base of the Adriatic mantle wedge (Ivrea body) on the grid `x`, `y` (km), where the Adriatic Moho `moho_ad` exists
+(`NaN` elsewhere). The Adriatic Moho of Spada et al. (2013) ends at its western edge at about 19 km depth, above a
+European Moho at about 53 km: filling the whole column between them with Adriatic mantle would end the wedge in a
+vertical wall. Here the base of the wedge is the European Moho at more than `taper` km from that edge, and rises linearly
+to the Adriatic Moho at the edge: the wedge thins to a tip, with European crust below it. `taper = 0` gives the wedge down
+to the European Moho everywhere.
+
+The distance to the edge is measured on a fixed grid (spacing `dx_edge` km) over the whole Spada et al. Adriatic Moho
+(points `Ea`, `Na`), not on `x`, `y`: the wedge is the same on every grid and every part of a grid.
+"""
+function wedge_base(x, y, moho_eu, moho_ad, (Ea, Na); taper = 20.0, dx_edge = 1.0)
+    wb = fill(NaN, size(moho_ad))
+    taper <= 0 && return ifelse.(isnan.(moho_ad), NaN, moho_eu)
+    d = _distance_to_edge(Ea, Na, x, y; dx = dx_edge)
+    for c in eachindex(wb)
+        isnan(moho_ad[c]) && continue
+        w = clamp(d[c] / taper, 0.0, 1.0)
+        wb[c] = moho_ad[c] - w * (moho_ad[c] - moho_eu[c])
+    end
+    return wb
+end
+
+# distance (km) from the columns x, y to the edge of the area covered by the points (Ea, Na) (the area where
+# interpolate_scattered with maxdist = 5 km gives values), measured on a fixed grid of spacing dx over all the points
+const _EDGE_CACHE = Dict{UInt, Any}()
+function _distance_to_edge(Ea, Na, x, y; dx = 1.0)
+    key = hash((Ea, Na, dx))
+    gx, gy, D = get!(_EDGE_CACHE, key) do
+        e0 = floor(minimum(Ea) / dx) * dx - 10; e1 = ceil(maximum(Ea) / dx) * dx + 10
+        n0 = floor(minimum(Na) / dx) * dx - 10; n1 = ceil(maximum(Na) / dx) * dx + 10
+        gx = collect(e0:dx:e1); gy = collect(n0:dx:n1)
+        cov = .!isnan.(interpolate_scattered(Ea, Na, ones(length(Ea)), gx, gy; radius = 0.0, maxdist = 5.0))
+        # edge cells: uncovered cells next to a covered one
+        ex = Float64[]; ey = Float64[]
+        for j in axes(cov, 2), i in axes(cov, 1)
+            cov[i, j] && continue
+            any(cov[clamp(i + a, 1, end), clamp(j + b, 1, end)] for a in -1:1, b in -1:1) || continue
+            push!(ex, gx[i]); push!(ey, gy[j])
+        end
+        D = fill(0.0, size(cov))
+        Threads.@threads for j in axes(cov, 2)
+            for i in axes(cov, 1)
+                cov[i, j] || continue
+                D[i, j] = minimum(hypot(gx[i] - ex[k], gy[j] - ey[k]) for k in eachindex(ex))
+            end
+        end
+        (gx, gy, D)
+    end
+    # bilinear interpolation onto the columns
+    out = zeros(length(x), length(y))
+    for j in eachindex(y), i in eachindex(x)
+        fi = clamp((x[i] - gx[1]) / (gx[2] - gx[1]) + 1, 1, length(gx)); fj = clamp((y[j] - gy[1]) / (gy[2] - gy[1]) + 1, 1, length(gy))
+        i0 = min(floor(Int, fi), length(gx) - 1); j0 = min(floor(Int, fj), length(gy) - 1); a = fi - i0; b = fj - j0
+        out[i, j] = (1 - a) * (1 - b) * D[i0, j0] + a * (1 - b) * D[i0 + 1, j0] + (1 - a) * b * D[i0, j0 + 1] + a * b * D[i0 + 1, j0 + 1]
+    end
+    return out
 end
 
 """
@@ -128,7 +193,7 @@ end
 
 # the interfaces that can bound a unit, and those that are meshed as grid levels of the curvilinear mesh (a node on them
 # follows `interface_above`); a node on the topography, the solid surface or the bedrock always takes the unit below
-const _BOUNDARIES = (:topo, :solid, :bed, :base_cs, :conrad, :moho_eu, :moho_ad)
+const _BOUNDARIES = (:topo, :solid, :bed, :base_cs, :conrad, :moho_eu, :moho_ad, :wedge_base)
 """
 The interfaces of [`model_interfaces`](@ref) that can be grid levels of a curvilinear mesh: a node exactly on one of
 them follows `interface_above` (see [`column_units`](@ref)).
@@ -144,7 +209,8 @@ function _phase_inside(I, i, j, z)
     z > I.bed[i, j] && return PHASES.quaternary
     z > I.base_cs[i, j] && return PHASES.consolidated_sediments
     mad, meu = I.moho_ad[i, j], I.moho_eu[i, j]
-    !isnan(mad) && meu < z < mad && return PHASES.adriatic_mantle     # Adriatic wedge (Ivrea), below the sediments
+    wb = haskey(I, :wedge_base) ? I.wedge_base[i, j] : meu             # (interfaces without it: the wedge reaches the Moho)
+    !isnan(mad) && wb < z < mad && return PHASES.adriatic_mantle      # Adriatic wedge (Ivrea), below the sediments
     z > I.conrad[i, j] && return PHASES.upper_crust
     z > meu && return PHASES.lower_crust
     return PHASES.mantle
@@ -273,10 +339,11 @@ end
 # Check of the order of the phases in the columns of a model
 # ---------------------------------------------------------------------------------------------------------------------
 
-# rank of each phase from the bottom of a column to the top (index: phase + 1); upward, the rank never decreases
+# rank of each phase from the bottom of a column to the top (index: phase + 1); upward, the rank never decreases. The
+# Adriatic mantle wedge is not in this order (rank 0): it lies over mantle or crust, below the consolidated sediments
 const _PHASE_RANK = let r = zeros(Int, length(PHASES))
-    for (p, k) in ((:mantle, 1), (:adriatic_mantle, 2), (:lower_crust, 3), (:upper_crust, 4),
-                   (:consolidated_sediments, 5), (:quaternary, 6), (:ice, 7), (:water, 7), (:air, 8))
+    for (p, k) in ((:mantle, 1), (:lower_crust, 2), (:upper_crust, 3), (:consolidated_sediments, 4), (:quaternary, 5),
+                   (:ice, 6), (:water, 6), (:air, 7))
         r[PHASES[p] + 1] = k
     end
     Tuple(r)
@@ -288,33 +355,41 @@ end
 Check the order of the phases in every column of a model (`Phases` of [`valais_model_block`](@ref), on a rectilinear
 grid or a curvilinear mesh; the third index goes upward). From the bottom to the top of a column, the phases follow
 
-    mantle → Adriatic mantle → lower crust → upper crust → consolidated sediments → Quaternary → ice or water → air
+    mantle → lower crust → upper crust → consolidated sediments → Quaternary → ice or water → air
 
-and any of them may be missing. Two nodes one above the other are a violation if the upper one is lower in this order,
-e.g. lower crust over Adriatic mantle under mantle (one node of lower crust between two mantles). With `MorclesUnit`,
-upper crust and consolidated sediments may alternate where either node is in the Morcles model (its nappes are folded).
-The order plays the role of the Structural Level of Monti et al. (2026, doi:10.5194/egusphere-2026-5626), fixed here
-for the units of the model.
+and any of them may be missing. A node is a violation if it is lower in this order than the node below it, e.g. lower
+crust over upper crust. The Adriatic mantle wedge (Ivrea body) is an emplaced body, not a layer of this order: it may lie
+over the mantle or the crust, with the crust below it continuing the order of the crust above it, but not above the
+consolidated sediments. With `MorclesUnit`, upper crust and consolidated sediments may alternate where either node is in
+the Morcles model (its nappes are folded). The order plays the role of the Structural Level of Monti et al. (2026,
+doi:10.5194/egusphere-2026-5626), fixed here for the units of the model.
 
 Returns the number of violating pairs of nodes `nbad`, the number of `columns` with at least one, and up to `maxreport`
 `examples` `(i, j, k, below, above)`, `k` the lower node of the pair.
 """
 function check_phase_order(Phases::AbstractArray{<:Integer, 3}; MorclesUnit = nothing, maxreport = 20)
     nx, ny, nz = size(Phases)
-    cs, uc = PHASES.consolidated_sediments, PHASES.upper_crust
+    cs, uc, ad = PHASES.consolidated_sediments, PHASES.upper_crust, PHASES.adriatic_mantle
     ex = NamedTuple{(:i, :j, :k, :below, :above), Tuple{Int, Int, Int, Int8, Int8}}[]
     nbad = 0; columns = 0
     for j in 1:ny, i in 1:nx
         bad_col = false
-        for k in 1:nz - 1
-            a, b = Phases[i, j, k], Phases[i, j, k + 1]
-            _PHASE_RANK[b + 1] >= _PHASE_RANK[a + 1] && continue
-            if MorclesUnit !== nothing && (MorclesUnit[i, j, k] > 0 || MorclesUnit[i, j, k + 1] > 0) &&
-               a in (cs, uc) && b in (cs, uc)
-                continue
+        kl = 0                                      # the last node below that is not in the Adriatic wedge
+        for k in 1:nz
+            b = Phases[i, j, k]
+            ok = true
+            if b == ad
+                ok = kl == 0 || _PHASE_RANK[Phases[i, j, kl] + 1] <= _PHASE_RANK[uc + 1]
+            elseif kl > 0
+                a = Phases[i, j, kl]
+                ok = _PHASE_RANK[b + 1] >= _PHASE_RANK[a + 1] ||
+                     (MorclesUnit !== nothing && (MorclesUnit[i, j, kl] > 0 || MorclesUnit[i, j, k] > 0) && a in (cs, uc) && b in (cs, uc))
             end
-            nbad += 1; bad_col = true
-            length(ex) < maxreport && push!(ex, (i = i, j = j, k = k, below = Int8(a), above = Int8(b)))
+            if !ok
+                nbad += 1; bad_col = true
+                length(ex) < maxreport && push!(ex, (i = i, j = j, k = k - 1, below = Int8(Phases[i, j, k - 1]), above = Int8(b)))
+            end
+            b == ad || (kl = k)
         end
         columns += bad_col
     end
