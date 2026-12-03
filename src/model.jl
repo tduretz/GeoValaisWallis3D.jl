@@ -155,6 +155,9 @@ out, so two consecutive units always differ and each boundary between them is a 
 Moho is a contact of lower crust over mantle, or of Adriatic mantle over mantle under the Adriatic wedge. See
 [`interface_contacts`](@ref) for the units on both sides of an interface over a whole map.
 
+The units and their contacts are explicit, as in the Structural Topology Model of Monti et al. (2026,
+doi:10.5194/egusphere-2026-5626): a column is a simple case of its graph of units and boundaries.
+
 [`valais_model_block`](@ref) takes the phase of a node from this stack: a node exactly on a boundary takes the unit
 below it, or with `interface_above` the unit above it if the boundary is one of the meshed interfaces
 (`MESHED_INTERFACES`) and that unit is not air. The Morcles model then replaces the units below the bedrock surface in
@@ -286,6 +289,8 @@ grid or a curvilinear mesh; the third index goes upward). From the bottom to the
 and any of them may be missing. Two nodes one above the other are a violation if the upper one is lower in this order,
 e.g. lower crust over Adriatic mantle under mantle (one node of lower crust between two mantles). With `MorclesUnit`,
 upper crust and consolidated sediments may alternate where either node is in the Morcles model (its nappes are folded).
+The order plays the role of the Structural Level of Monti et al. (2026, doi:10.5194/egusphere-2026-5626), fixed here
+for the units of the model.
 
 Returns the number of violating pairs of nodes `nbad`, the number of `columns` with at least one, and up to `maxreport`
 `examples` `(i, j, k, below, above)`, `k` the lower node of the pair.

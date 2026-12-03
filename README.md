@@ -156,6 +156,28 @@ section. Below the bedrock surface they replace the regional geology inside this
 - **Surface dataset**: topography, bedrock elevation, Quaternary thickness, tectonic units
   (3 levels), model interfaces and Moho depths. Legend of all codes in `data/output/legend.csv`.
 
+### Units, contacts and their order
+
+The rules above are written once, as a stack of units in each column. This follows two ideas of the Structural
+Topology Model (STM) of Monti et al. (2026). It is a simple version of them, for a model that is mostly layered:
+
+- **Units and the boundaries between them are explicit** (STM: a graph of units and boundaries, each boundary with the
+  units on its two sides). `column_units(I, i, j)` lists the units of a column from the air to the mantle with their
+  tops and bottoms. `interface_contacts(I, name)` gives the units on both sides of an interface in every column. An
+  interface is a contact only where they differ. For example, the European Moho is a contact of lower crust over
+  mantle, but of Adriatic mantle over mantle under the Adriatic wedge, where the Conrad lies inside the wedge and is
+  no contact at all. A node exactly on a boundary takes the unit below it, or with `interface_above` the unit above
+  it (never air). This convention follows from the contact, so it cannot place a unit where it does not lie: before,
+  the Moho under the wedge got one node of lower crust between two mantles (issue #16).
+- **The units follow an order** (STM: the Structural Level, a scalar field that orders units from deep to shallow).
+  Here the order is fixed: mantle → Adriatic mantle → lower crust → upper crust → consolidated sediments → Quaternary
+  → ice or water → air. `check_phase_order(Phases; MorclesUnit)` finds the columns of any model or mesh whose phases
+  break it. Inside the Morcles model, upper crust and consolidated sediments may alternate, because the nappes are
+  folded. In STM terms, Morcles is a set of lower-order units nested in two higher-order ones.
+
+Not taken from STM: conformable or unconformable boundaries (no foliation data in the model) and Structural
+Domains (e.g. fault damage zones as volumes).
+
 ## Usage
 
 ```bash
@@ -292,5 +314,8 @@ GVW_ONLINE_TESTS=true julia --project=. -e 'using Pkg; Pkg.test()'   # with down
 - Truttmann, S., Diehl, T., Herwegh, M. (2023). Hypocenter-based 3D imaging of active faults: method and applications
   in the southwestern Swiss Alps. *J. Geophys. Res. Solid Earth* 128, e2023JB026352, doi:10.1029/2023JB026352.
   Data: doi:10.5281/zenodo.7855039.
+- Monti, R., Hussain, W., Monopoli, B., Herwegh, M., Drvoderić, S., Furlan, M., Musso Piantelli, F., Dal Piaz, G.,
+  Bistacchi, A. (2026). The Structural Topology Model: a topology–ontology framework for assigning geological legends
+  in 3D and 2D geomodelling. *EGUsphere* [preprint], doi:10.5194/egusphere-2026-5626.
 - Fäh, D., et al. (2011). ECOS-09 Earthquake Catalogue of Switzerland, Release 2011. Swiss Seismological Service, ETH Zurich.
 - swisstopo: swissALTIRegio; swissBEDROCK; swissBATHY3D; Tectonic Map of Switzerland 1:500 000.
