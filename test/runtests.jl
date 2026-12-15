@@ -215,6 +215,18 @@ using Test, Statistics
         @test beachball(0, 45, -90; n = 41)[3][21, 21] == 0
     end
 
+    @testset "population" begin
+        # census table (PX): cantons, districts and communes; "-" for a missing count
+        px = "VALUES(\"Kanton (-) / Bezirk (>>) / Gemeinde (......)\")=\"Schweiz\",\"- Kanton Bern\",\"......0351 Bern\",\n" *
+             "\"- Canton du Valais\",\">> District de Sierre\",\"......6248 Sierre\",\"......6235 Chippis\";\n" *
+             "VALUES(\"Jahr\")=\"1941\",\"1950\";\nDATA=\n10 20\n1 2\n1 2\n3 4\n3 4\n7144 8112\n1037 \"-\";\n"
+        Cp = GeoValaisWallis3D._parse_census_px(px, "Valais")
+        @test Cp.bfs == [6248, 6235] && Cp.name == ["Sierre", "Chippis"] && Cp.year == [1941, 1950]
+        @test Cp.pop[1, :] == [7144.0, 8112.0] && Cp.pop[2, 1] == 1037.0 && isnan(Cp.pop[2, 2]) && Cp.date[1] ≈ 1941.92
+        @test GeoValaisWallis3D._parse_census_px(px, "Bern").bfs == [351]
+        @test GeoValaisWallis3D.GWR_PERIODS[8012] == (1919, 1945)
+    end
+
     @testset "thin deposits" begin
         z = [0.0, 0.025, 0.05, 0.075, 0.125, 0.175]          # 25 m cells, then 50 m
         h = GeoValaisWallis3D.top_cell_height

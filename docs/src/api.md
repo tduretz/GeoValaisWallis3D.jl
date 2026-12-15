@@ -73,6 +73,14 @@ Pages = ["seismicity.jl"]
 Private = false
 ```
 
+## Population
+
+```@autodocs
+Modules = [GeoValaisWallis3D]
+Pages = ["population.jl"]
+Private = false
+```
+
 ## Seismic subsoil classes
 
 ```@autodocs

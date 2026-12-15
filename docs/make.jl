@@ -8,7 +8,7 @@ using GeoValaisWallis3D
 #     -draw "color 1839,1049 floodfill" -trim +repage -resize 900x -quality 85 docs/src/public/hero.webp
 
 # The images stay next to the scripts that make them (figures/<grid>/*.jpg): copy them into the docs source.
-for grid in ("rectilinear", "curvilinear", "sierre1946")
+for grid in ("rectilinear", "curvilinear", "sierre1946", "population")
     src = joinpath(@__DIR__, "..", "figures", grid)
     dst = mkpath(joinpath(@__DIR__, "src", "figures", grid))
     for f in filter(endswith(".jpg"), readdir(src))
@@ -38,6 +38,7 @@ makedocs(;
             "Geology" => "geology.md",
             "Gravity" => "gravity.md",
             "Seismicity" => "seismicity.md",
+            "Population" => "population.md",
             "Seismic subsoil classes" => "subsoil.md",
         ],
         "API reference" => "api.md",
