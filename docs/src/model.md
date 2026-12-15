@@ -11,7 +11,8 @@ Swiss LV95 (EPSG:2056), km (`x` easting, `y` northing, `z` elevation). The grids
 ## Phases
 
 [`PHASES`](@ref): `0` air, `1` Quaternary deposits, `2` consolidated sediments (Alpine sedimentary nappes), `3` upper crust,
-`4` lower crust, `5` mantle, `6` Adriatic mantle wedge (Ivrea body), `7` glacier ice, `8` lake water.
+`4` lower crust, `5` mantle, `6` Adriatic mantle wedge (Ivrea body), `7` glacier ice, `8` lake water, `9` **synthetic**
+Quaternary fill (east of Visp, where swissBEDROCK has no data; see below).
 
 - Ice and water (`glaciers = true`, `lakes = true`; off by default): between the topography and the glacier bed
   (Grab et al. 2021) or the lake floor (swissBATHY3D). The topography is the surface of the ice and the lakes, and
@@ -21,6 +22,7 @@ Swiss LV95 (EPSG:2056), km (`x` easting, `y` northing, `z` elevation). The grids
 - Quaternary base = solid surface − swissBEDROCK thickness (0 outside Switzerland); the solid surface is the
   topography, or the glacier bed / lake floor with `glaciers` / `lakes`.
   With `min_fill = 0.5` (default 0), deposits that fill less than half of the column's top cell are dropped.
+- Synthetic Quaternary fill (phase `9`, `synthetic_fill = true` by default): see the next section.
 - Base of consolidated sediments = 3D-ALPS top of upper crust (≤ bedrock).
 - Upper/lower crust boundary at the 3D-ALPS fraction of crystalline-crust thickness, scaled to the Spada Moho.
 - Inside the Morcles model box, its formations override the geology below the bedrock surface
@@ -30,6 +32,34 @@ Swiss LV95 (EPSG:2056), km (`x` easting, `y` northing, `z` elevation). The grids
   the western edge of the Adriatic Moho data, and rises linearly to the Adriatic Moho at that edge. The wedge thus thins
   to a tip, with European crust below it, instead of ending in a vertical wall where the data stop (about 34 km high,
   from 19 to 53 km depth). In the region, the wedge is at most 25 km thick and does not reach the European Moho.
+
+
+## Synthetic Quaternary fill east of Visp
+
+swissBEDROCK (Release 1) ends in the Rhône valley at E ≈ 2634.3 km, just east of Visp, with 250–320 m of fill in its
+last section. The plain from Visp to Brig has no data: in swissBEDROCK, and so in the model without correction, the
+bedrock reaches the surface there. The release notes do not mention it; outside its regional updates, swissBEDROCK keeps
+the national model of 2015 (version 221104), which does not cover this part of the valley.
+
+[`synthetic_quaternary_fill`](@ref) fills it with a valley-shaped guess. On the valley floor east of the end of
+swissBEDROCK (the Quaternary of the tectonic map with a slope below 5°, connected to the swissBEDROCK fill), the thickness
+is `Hmax (1 − exp(−d / L))`, `d` the distance to the edge of the valley floor, with `Hmax` = 430 m and `L` = 260 m: the
+least-squares fit to swissBEDROCK in the plain from Sierre to Visp (rms misfit 87 m). The valley is shallower than this
+profile at the end of swissBEDROCK (the last 700 m of data are 0.54 times the profile on the same cells): the profile is
+scaled by that ratio there and recovers linearly to the full profile 3 km to the east (`taper`), so that the fill does
+not jump at the end of the data. The fill covers 6.6 km² from Visp to Brig, up to 360 m thick (mean 180 m).
+
+The models put it in its own phase, `PHASES.synthetic_quaternary` (9), with the velocity law of the Quaternary unless
+`velocities` gives one for `synthetic_quaternary`: it is never mistaken for data, and can be changed or removed on its
+own. `synthetic_fill = false` in [`valais_model_maps`](@ref), [`build_valais_model`](@ref),
+[`valais_curvilinear_maps`](@ref), [`build_valais_curvilinear_model`](@ref) and [`curvilinear_density_model`](@ref) leaves
+the valley without fill, as in swissBEDROCK. The surface output of [`build_valais_model`](@ref) has its thickness
+(`SyntheticQuaternaryThickness`). The figures are made by `figures/synthetic_fill/make_figure.jl` and
+`make_3d.jl` (GLMakie).
+
+![The synthetic Quaternary fill east of Visp](figures/synthetic_fill/synthetic_fill.jpg)
+
+![The sedimentary infill of the Rhône valley in 3D](figures/synthetic_fill/rhone_infill_3d.jpg)
 
 ## Units, contacts and their order
 

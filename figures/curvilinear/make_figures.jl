@@ -27,8 +27,11 @@ const SEC_A = (name = "A", E = 2594.0)          # N–S through Sion
 const SEC_B = (name = "B", N = 1120.0)          # W–E along the Rhône valley at Sion
 const PHCOLS = ["#ffffff", "#e9c46a", "#8fb8de", "#c0504d", "#7f6a93", "#3d5a40", "#2a9d8f"]
 const PHNAMES = ["air", "Quaternary", "consolidated sediments", "upper crust", "lower crust", "mantle", "Adriatic mantle"]
-const PHCM = cgrad(PHCOLS, 7, categorical = true)
-const PH9NAMES = [PHNAMES; "glacier ice"; "lake water"]
+# all phases 0–9: with glacier ice, lake water and the synthetic Quaternary fill east of Visp (phase 9, not data)
+const SYNCOL = "#d6589f"
+const PHALL = [PHCOLS; "#bfe3f2"; "#2f6db5"; SYNCOL]
+const PHCM = cgrad(PHALL, 10, categorical = true)
+const PH9NAMES = [PHNAMES; "glacier ice"; "lake water"; "synthetic Quaternary"]
 # the meshed surfaces: label and line colour
 const SURF = (topography = ("topography", :black), fine_base = ("base of the 25 m layer", "#6b6b6b"),
               base_cs = ("base of consolidated sediments", "#1f4e79"), conrad = ("Conrad", "#7a1f1f"),
@@ -184,7 +187,7 @@ function render_fence(name, sz; every = 6, linesurf = true, extras = true)
     A = section_A(maps); B = section_B(maps)
     ia, jb = A.i, B.j
     jA = findall(<=(y[jb]), y); iB = findall(>=(x[ia]), x)
-    phrgba(p) = (c = Makie.to_color(PHCOLS[p + 1]); RGBAf(c.r, c.g, c.b, 1))
+    phrgba(p) = (c = Makie.to_color(PHALL[p + 1]); RGBAf(c.r, c.g, c.b, 1))
     zsurf = copy(topo); zsurf[(x .> x[ia]) .& (y' .< y[jb])] .= NaN
     srgb = [t.level2[I] > 0 ? shadecol(tcol[t.level2[I]], hs[I]) : grey(hs[I]) for I in CartesianIndices(topo)]
     X = extras ? fence_extras(x, y) : nothing
@@ -243,14 +246,14 @@ if "mesh" in WHICH
     fig = Figure(size = (1500, 1300))
     ax1 = Axis(fig[1, 1:2], title = "B–B' (W–E, N = $(SEC_B.N) km): the curvilinear mesh (every 4th level and column) on the phases",
                ylabel = "elevation (km)", xlabel = "E (km)")
-    curvheatmap!(ax1, B.h, B.Z, Float64.(sq(B.F.Phases)), colormap = PHCM, colorrange = (-0.5, 6.5))
+    curvheatmap!(ax1, B.h, B.Z, Float64.(sq(B.F.Phases)), colormap = PHCM, colorrange = (-0.5, 9.5))
     meshlines!(ax1, B.h, B.Z, maps.levels; every = 4)
     xlims!(ax1, extrema(B.h)...); ylims!(ax1, -70, 5)
     # zoom: Rhône valley at Sion, every level and column
     zx = (2586.0, 2602.0); ix = findall(e -> zx[1] <= e <= zx[2], B.h)
     ax2 = Axis(fig[2, 1], title = "zoom: Rhône valley at Sion, every level and column (vertical exaggeration 2)",
                ylabel = "elevation (km)", xlabel = "E (km)")
-    curvheatmap!(ax2, B.h[ix], B.Z[ix, :], Float64.(sq(B.F.Phases)[ix, :]), colormap = PHCM, colorrange = (-0.5, 6.5))
+    curvheatmap!(ax2, B.h[ix], B.Z[ix, :], Float64.(sq(B.F.Phases)[ix, :]), colormap = PHCM, colorrange = (-0.5, 9.5))
     meshlines!(ax2, B.h[ix], B.Z[ix, :], maps.levels; every = 1, linewidth = 0.3)
     xlims!(ax2, zx...); ylims!(ax2, -1.2, 1.6)
     ax2.aspect = AxisAspect((zx[2] - zx[1]) / (2 * 2.8))
@@ -321,7 +324,7 @@ if "sections" in WHICH
     for (c, (S, name, xl)) in enumerate(secs)
         ph = Float64.(sq(S.F.Phases)); h = S.h; Zs = S.Z
         ax1 = Axis(fig[1, c], title = "$name: phases and meshed surfaces", ylabel = "elevation (km)")
-        curvheatmap!(ax1, h, Zs, ph, colormap = PHCM, colorrange = (-0.5, 6.5))
+        curvheatmap!(ax1, h, Zs, ph, colormap = PHCM, colorrange = (-0.5, 9.5))
         meshlines!(ax1, h, Zs, maps.levels; every = 1000, cols = 10^6)
         ax2 = Axis(fig[2, c], title = "$name: Vs (first-order velocity laws)", ylabel = "elevation (km)")
         h2 = curvheatmap!(ax2, h, Zs, Float64.(sq(S.F.Vs)), colormap = :lipari, colorrange = (0.3, 4.6))
@@ -329,7 +332,7 @@ if "sections" in WHICH
         T = Float64.(sq(S.F.Temperature))
         h3 = curvheatmap!(ax3, h, Zs, T, colormap = :lajolla, colorrange = (0, 1200))
         ax4 = Axis(fig[4, c], title = "$name: near the surface, every 4th level (vertically stretched)", ylabel = "elevation (km)", xlabel = xl)
-        curvheatmap!(ax4, h, Zs, ph, colormap = PHCM, colorrange = (-0.5, 6.5))
+        curvheatmap!(ax4, h, Zs, ph, colormap = PHCM, colorrange = (-0.5, 9.5))
         meshlines!(ax4, h, Zs, maps.levels; every = 4, cols = 10^6, color = (:black, 0.12), linewidth = 0.25)
         for ax in (ax1, ax2, ax3)
             ylims!(ax, -70, 5); xlims!(ax, extrema(h)...)
@@ -523,8 +526,8 @@ end
 # ice (Swiss Glacier Thickness R2020) and lake water (swissBATHY3D) between the topography and the solid surface: maps, their
 # gravity effect at the atlas points (GMG voxel_grav, curvilinear density meshes with and without them), sections
 if "glaciers" in WHICH
-    PH9 = [PHCOLS; "#bfe3f2"; "#2f6db5"]; PH9CM = cgrad(PH9, 9, categorical = true)
-    PH9N = [PHNAMES; "glacier ice"; "lake water"]
+    PH9 = PHALL; PH9CM = PHCM
+    PH9N = PH9NAMES
     cache = datadir("output", "curvilinear_glaciers_gravity.jls")
     GR = if isfile(cache)
         deserialize(cache)
@@ -603,7 +606,7 @@ if "glaciers" in WHICH
         F = valais_model_block(MG, i:i, jj)
         Zs = MG.z[i, jj, :]
         local ax = Axis(fig[2, c], title = "$(n)–$(n)' (E = $(MG.x[i]) km): $ttl", xlabel = "N (km)", ylabel = "elevation (km)")
-        curvheatmap!(ax, MG.y[jj], Zs, Float64.(sq(F.Phases)), colormap = PH9CM, colorrange = (-0.5, 8.5))
+        curvheatmap!(ax, MG.y[jj], Zs, Float64.(sq(F.Phases)), colormap = PH9CM, colorrange = (-0.5, 9.5))
         meshlines!(ax, MG.y[jj], Zs, MG.levels; every = 1, cols = 1, color = (:black, 0.2), linewidth = 0.3)
         lines!(ax, MG.y[jj], I.solid[i, jj], color = :black, linewidth = 1.2)
         xlims!(ax, nl...); ylims!(ax, zl...)
@@ -683,7 +686,7 @@ if "seismicity" in WHICH
     ax = Axis(g3[1, 1], title = "A–A' (E = $(maps.x[A.i]) km): model phases and hypocentres within 10 km (SED depths; z = −depth). " *
                                 "Hypocentres since 1975 in: Quaternary $(share(1)) %, consolidated sediments $(share(2)) %, upper crust $(share(3)) %, " *
                                 "lower crust $(share(4)) %", xlabel = "N (km)", ylabel = "elevation (km)", titlesize = 12)
-    curvheatmap!(ax, A.h, A.Z, Float64.(sq(A.F.Phases)), colormap = PHCM, colorrange = (-0.5, 6.5))
+    curvheatmap!(ax, A.h, A.Z, Float64.(sq(A.F.Phases)), colormap = PHCM, colorrange = (-0.5, 9.5))
     meshlines!(ax, A.h, A.Z, maps.levels; every = 1000, cols = 10^6)
     # projected from up to 10 km away: not above the terrain of the section
     tA(n) = (j = clamp(searchsortedlast(A.h, n), 1, length(A.h) - 1); a = (n - A.h[j]) / (A.h[j + 1] - A.h[j]); (1 - a) * A.Z[j, end] + a * A.Z[j + 1, end] - 0.05)
@@ -783,7 +786,7 @@ function morcles_deep_section(maps; zbot = -3.0, dz = 0.05, w = 2.0)
     q = findall((S.time .>= "1975") .& .!isnan.(S.z) .& (abs.(S.N .- yc) .< w) .& (xs[1] .<= S.E .<= xs[end]) .& (S.z .>= zbot))
     morcols = [Makie.to_color("#9e6b5a"); [get(cgrad(:roma), (k - 1) / (n - 2)) for k in 1:n-1]]
     light(c) = (k = Makie.to_color(c); RGBf(0.55 + 0.45k.r, 0.55 + 0.45k.g, 0.55 + 0.45k.b))
-    cm = cgrad([morcols; light.(PHCOLS); light("#bfe3f2"); light("#2f6db5")], n + 9, categorical = true)
+    cm = cgrad([morcols; light.(PHALL)], n + 10, categorical = true)
     # projected from up to w km away: not above the terrain of the section
     return (; xs, Z, U, yc, n, cm, top = topoline.(xs), E = S.E[q], z = min.(S.z[q], topoline.(S.E[q]) .- 0.05), mag = S.mag[q], w, zbot)
 end
@@ -815,7 +818,7 @@ if "showcase" in WHICH
     zx = (2586.0, 2602.0); ix = findall(e -> zx[1] <= e <= zx[2], B.h)
     gl = fig[7, 1] = GridLayout(alignmode = Outside(), valign = :top)
     axz = Axis(gl[1, 1], xlabel = "E (km)", ylabel = "z (km)", xlabelsize = 22, ylabelsize = 22, xticklabelsize = 20, yticklabelsize = 20)
-    curvheatmap!(axz, B.h[ix], B.Z[ix, :], Float64.(sq(B.F.Phases)[ix, :]), colormap = PHCM, colorrange = (-0.5, 6.5))
+    curvheatmap!(axz, B.h[ix], B.Z[ix, :], Float64.(sq(B.F.Phases)[ix, :]), colormap = PHCM, colorrange = (-0.5, 9.5))
     meshlines!(axz, B.h[ix], B.Z[ix, :], maps.levels; every = 1, linewidth = 0.3)
     xlims!(axz, zx...); ylims!(axz, -1.2, 1.6)
     # Nappe de Morcles (Thornton et al. 2018) on a 2D curvilinear mesh, the regional model below it, hypocentres
@@ -829,7 +832,7 @@ if "showcase" in WHICH
     xlims!(axm, extrema(D.xs)...); ylims!(axm, D.zbot, 3.3)
     axm.title = "2D curvilinear mesh, earthquakes within $(round(Int, D.w)) km"; axm.titlesize = 22; axm.titlefont = :regular; axm.titlecolor = ink
     grp = [("crystalline basement", 1), ("Triassic–Jurassic", 6), ("Cretaceous", 12), ("Eocene–Oligocene", 17)]
-    regp = [p for p in 0:8 if count(==(D.n + 1 + p), D.U) > 0.01 * length(D.U)]      # regional phases that cover > 1 % of the panel
+    regp = [p for p in 0:9 if count(==(D.n + 1 + p), D.U) > 0.01 * length(D.U)]      # regional phases that cover > 1 % of the panel
     Legend(gl[4, 1], [[PolyElement(color = D.cm[k]) for (_, k) in grp]; [PolyElement(color = D.cm[D.n + 1 + p]) for p in regp];
                       MarkerElement(marker = :circle, color = QUAKECOL, strokecolor = :black, strokewidth = 0.6, markersize = 12)],
            [first.(grp); ["regional model: " * PH9NAMES[p + 1] for p in regp]; "earthquakes since 1975"], orientation = :horizontal, nbanks = 3,

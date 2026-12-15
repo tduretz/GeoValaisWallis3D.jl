@@ -137,6 +137,34 @@ using Test, Statistics
         end
     end
 
+    @testset "synthetic Quaternary fill" begin
+        # a straight valley 1 km wide (21 cells of 50 m): the distance to its edge and the valley-shaped thickness
+        dx = 0.05
+        valley = falses(60, 41); valley[:, 11:31] .= true
+        d = GeoValaisWallis3D._distance_outside(valley, dx)
+        @test d[30, 21] ≈ 0.55 && d[30, 11] ≈ 0.05 && d[30, 5] == 0          # centre, first cell inside, outside
+        target = copy(valley); target[1:30, :] .= false                      # the fill is only synthetic in half of it
+        H = GeoValaisWallis3D._synthetic_thickness(valley, target, dx; Hmax = 0.43, L = 0.26)
+        @test H[45, 21] ≈ 0.43 * (1 - exp(-0.55 / 0.26)) && all(iszero, H[1:30, :]) && all(iszero, H[:, 1:10])
+        @test H[45, 21] > H[45, 13] > 0                                       # thickest in the middle of the valley
+        # block mean onto a coarser grid keeps the mean
+        xf = collect(0.025:0.05:2.975); yf = collect(0.025:0.05:2.025)
+        A = [Float64(i + j) for i in eachindex(xf), j in eachindex(yf)]
+        B = GeoValaisWallis3D._block_mean(xf, yf, A, [0.25, 0.75], [0.25, 0.75])
+        @test B[1, 1] ≈ sum(A[1:10, 1:10]) / 100 && B[2, 1] ≈ sum(A[11:20, 1:10]) / 100
+        # in the model: the synthetic fill is phase 9, with the velocity law of the Quaternary by default
+        x = collect(0.0:1.0:2.0); y = [0.0]; f(v) = fill(v, 3, 1)
+        I = (; topo = f(1.0), bed = f(0.6), quat_thickness = f(0.4), quat_synthetic = reshape([false, true, false], 3, 1),
+             base_cs = f(-3.0), conrad = f(-20.0), moho_eu = f(-40.0), moho_ad = f(NaN), rho_cs = f(2600.0), rho_uc = f(2700.0),
+             rho_lc = f(2900.0), rho_lm = f(3300.0))
+        m = valais_model_block((; x, y, z = [-1.0, 0.8, 2.0], interfaces = I, morcles = nothing); air_value = 0)
+        @test m.Phases[:, 1, 2] == Int8[PHASES.quaternary, PHASES.synthetic_quaternary, PHASES.quaternary]
+        @test m.Vs[1, 1, 2] == m.Vs[2, 1, 2] && m.Phases[2, 1, 1] == PHASES.consolidated_sediments
+        @test PHASES.synthetic_quaternary == 9 && check_phase_order(m.Phases).nbad == 0
+        # model_interfaces adds the synthetic fill to the data and flags it where it dominates
+        @test GeoValaisWallis3D._PHASE_RANK[PHASES.synthetic_quaternary + 1] == GeoValaisWallis3D._PHASE_RANK[PHASES.quaternary + 1]
+    end
+
     @testset "glaciers and lakes" begin
         # cover of a raster on a coarser grid: mean over the covered pixels and covered fraction
         f = tempname() * ".tif"
