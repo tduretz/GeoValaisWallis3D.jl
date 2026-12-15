@@ -37,6 +37,7 @@ export lv95_to_lonlat, lonlat_to_lv95
 export fetch_topography, fetch_swissbedrock
 export fetch_seismicity, fetch_macroseismic, fetch_focal_mechanisms, read_focal_mechanisms, read_relocations_truttmann2023, download_truttmann2023
 export fault_vectors, pt_axes, beachball
+export fetch_census_population, commune_boundaries, communes_on_grid, fetch_statpop, fetch_buildings
 export download_glacier_beds, fetch_glacier_bed, fetch_lake_bathymetry, ice_water_thickness
 export download_tectonic_map, tectonic_map_on_grid, TectonicMap
 export download_moho_spada, read_moho_spada, interpolate_scattered
@@ -78,5 +79,6 @@ include("gravity.jl")
 include("subsoil.jl")
 include("curvilinear.jl")
 include("seismicity.jl")
+include("population.jl")
 
 end # module GeoValaisWallis3D
