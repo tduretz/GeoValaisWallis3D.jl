@@ -3,8 +3,9 @@
 # (a) January 1946: the population of each commune (federal censuses of 1 December 1941 and 1950, interpolated to
 #     25 January 1946) spread over its residential buildings built before 1946 (federal building register, GWR), per
 #     hectare;
-# (b) 2025: the population per hectare of STATPOP (BFS);
-# (c) population of the canton by elevation, 1946 and 2025, and the share living on the Quaternary fill.
+# (b) 2025: the population per hectare of STATPOP (BFS). Circles on 500 m cells, colour and area by density;
+# (c, d) close-ups of Sion–Sierre, where the population grew most (42 000 -> 120 000 in E 2588–2608, N 1116–1130);
+# (e) the inhabitants on the Quaternary fill along the valley, and the share of the canton living on it.
 # The Quaternary fill (swissBEDROCK, thicker than 20 m) is shaded in yellow on the maps.
 # Output: figures/population/population.jpg (and population.png, not committed). Laid out at its printed size: 510 pt
 # wide, fonts of 8–9 pt, like Figure 1 (figures/sierre1946).
@@ -90,53 +91,109 @@ onq = q .> QMIN
 share(p) = 100 * sum(p[onq]) / sum(p)
 @printf("On the Quaternary fill (> %.0f m): 1946 %.0f %% of %.0f, %d %.0f %% of %.0f\n", 1e3QMIN, share(pop46), sum(pop46),
         STATPOP_YEAR, share(pop25), sum(pop25))
-zb = 0.3:0.1:2.2                                                       # elevation bins (km)
-hist(p) = [sum(p[(topo .>= zb[k]) .& (topo .< zb[k+1])]) for k in 1:length(zb)-1]
-h46, h25 = hist(pop46), hist(pop25)
 inbox(p) = sum(p[(MAPBOX.E[1] .<= x .<= MAPBOX.E[2]), (MAPBOX.N[1] .<= y .<= MAPBOX.N[2])])
 @printf("In the map: 1946 %.0f, %d %.0f\n", inbox(pop46), STATPOP_YEAR, inbox(pop25))
 
 # ------------------------------------------------------------------------------------------------------------ figure
-ib = findall(MAPBOX.E[1] .<= x .<= MAPBOX.E[2]); jb = findall(MAPBOX.N[1] .<= y .<= MAPBOX.N[2])
-xm, ym = x[ib], y[jb]
-hs = clamp.(hillshade(topo[ib, jb], DX), 0, 1)
-base = [q[ib[i], jb[j]] > QMIN ? mix(grey(hs[i, j]), QCOL, 0.45) : grey(hs[i, j]) for i in eachindex(ib), j in eachindex(jb)]
-lpop(p) = [p[ib[i], jb[j]] >= 0.5 ? log10(max(p[ib[i], jb[j]], 1.0)) : NaN for i in eachindex(ib), j in eachindex(jb)]
-Eepi, Nepi = lonlat_to_lv95(EPI.lon, EPI.lat)
-
-fig = Figure(size = (510, 318), figure_padding = (2, 6, 2, 2))
-function popmap!(pos, p, title; xlabel = true)
-    ax = Axis(pos; aspect = DataAspect(), title = title, titlesize = 9, titlealign = :left, xlabel = xlabel ? "Easting (km)" : "",
-              ylabel = "Northing (km)", xticks = 2560:20:2660, yticks = 1100:20:1140, xticklabelsvisible = xlabel,
-              limits = (MAPBOX.E..., MAPBOX.N...))
-    image!(ax, (xm[1] - DX / 2, xm[end] + DX / 2), (ym[1] - DX / 2, ym[end] + DX / 2), base; interpolate = false)
-    hm = heatmap!(ax, xm, ym, lpop(p); colormap = CMAP, colorrange = CRANGE, nan_color = :transparent)
-    for (n, e, nn) in PLACES
-        text!(ax, e, nn + 1.0; text = n, fontsize = 8, align = (:center, :bottom), color = :black,
-              glowcolor = (:white, 0.85), glowwidth = 1.5)
+# circles on cells of `a` km (aggregated hectares): colour = inhabitants per hectare (mean over the cell), area ∝ the
+# same density (diameter = cell size at DREF inhabitants per hectare; between 0.3 and 2 cells)
+function circles(p, box, a)
+    n = round(Int, a / DX)
+    i0 = findall(box.E[1] .<= x .< box.E[2]); j0 = findall(box.N[1] .<= y .< box.N[2])
+    E = Float64[]; N = Float64[]; d = Float64[]
+    for I in 1:n:length(i0)-n+1, J in 1:n:length(j0)-n+1
+        ii = i0[I:I+n-1]; jj = j0[J:J+n-1]
+        P = sum(p[ii, jj]); P < 0.5 && continue
+        push!(E, mean(x[ii])); push!(N, mean(y[jj])); push!(d, P / n^2)
     end
-    scatter!(ax, [Eepi], [Nepi]; marker = :star5, markersize = 11, color = :red, strokecolor = :black, strokewidth = 0.6)
-    return ax, hm
+    o = sortperm(d)
+    return E[o], N[o], d[o]
 end
-ga = fig[1, 1] = GridLayout()
-axa, hm = popmap!(ga[1, 1], pop46, "(a) January 1946"; xlabel = false)
-axb, _ = popmap!(ga[2, 1], pop25, "(b) $(STATPOP_YEAR)")
-Colorbar(ga[1:2, 2], hm; label = "Inhabitants per hectare", ticks = (log10.([1, 3, 10, 30, 100, 300]), ["1", "3", "10", "30", "100", "300"]),
-         width = 7, ticklabelsize = 8, labelsize = 8.5, height = Relative(0.6))
-rowgap!(ga, 4); colgap!(ga, 4)
+const DREF = 12.0
+function basemap!(ax, box)
+    ib = findall(box.E[1] - 1 .<= x .<= box.E[2] + 1); jb = findall(box.N[1] - 1 .<= y .<= box.N[2] + 1)
+    hs = clamp.(hillshade(topo[ib, jb], DX), 0, 1)
+    img = [q[ib[i], jb[j]] > QMIN ? mix(grey(hs[i, j]), QCOL, 0.45) : grey(hs[i, j]) for i in eachindex(ib), j in eachindex(jb)]
+    image!(ax, (x[ib[1]] - DX / 2, x[ib[end]] + DX / 2), (y[jb[1]] - DX / 2, y[jb[end]] + DX / 2), img; interpolate = false)
+end
+function popcircles!(ax, p, box, a; k = 1.0)
+    E, N, d = circles(p, box, a)
+    scatter!(ax, E, N; markersize = k * a .* clamp.(sqrt.(d ./ DREF), 0.3, 2.0), markerspace = :data, color = log10.(max.(d, 1.0)),
+             colormap = CMAP, colorrange = CRANGE, strokewidth = 0)
+end
+label!(ax, places) = for pl in places
+    n, e, nn = pl[1:3]; al = length(pl) > 3 ? pl[4] : (:center, :bottom)
+    text!(ax, e, nn + 0.6; text = n, fontsize = 8, align = al, color = :black, glowcolor = (:white, 0.85), glowwidth = 1.5)
+end
+star!(ax, ms) = scatter!(ax, [Eepi], [Nepi]; marker = :star5, markersize = ms, color = :red, strokecolor = :black, strokewidth = 0.6)
+Eepi, Nepi = lonlat_to_lv95(EPI.lon, EPI.lat)
+const NOFILL_E = 2635.5                                                 # east of it swissBEDROCK has no fill
+const ZOOM = (E = (2590.0, 2610.0), N = (1115.0, 1132.4))              # Sion–Sierre: the largest growth
+const ZPLACES = [("Sion", 2594.0, 1121.0), ("Sierre", 2607.0, 1127.6), ("Chippis", 2608.6, 1123.3, (:right, :top)),
+                 ("Crans-Montana", 2602.5, 1129.8)]
 
-axc = Axis(fig[1, 2]; xlabel = "Inhabitants (thousands)", ylabel = "Elevation (km)", title = "(c) Valais",
-           titlesize = 9, titlealign = :left, limits = (0, nothing, zb[1], 1.8), yticks = 0.4:0.2:1.8)
-zc = (zb[1:end-1] .+ zb[2:end]) ./ 2
-barplot!(axc, zc, h25 ./ 1e3; direction = :x, width = 0.09, color = (:firebrick, 0.75), label = "$(STATPOP_YEAR)")
-barplot!(axc, zc, h46 ./ 1e3; direction = :x, width = 0.05, color = :black, label = "1946")
-axislegend(axc; position = :rb, framevisible = false, labelsize = 8, patchsize = (10, 8), padding = 2)
-text!(axc, 0.97, 0.55; space = :relative, align = (:right, :bottom), fontsize = 8,
-      text = @sprintf("On the Quaternary\nfill: %.0f %% (1946),\n%.0f %% (%d)\n\nTotal: %.0fk → %.0fk", share(pop46),
-                      share(pop25), STATPOP_YEAR, sum(pop46) / 1e3, sum(pop25) / 1e3))
-colsize!(fig.layout, 2, Fixed(95)); colgap!(fig.layout, 8)
+fig = Figure(size = (510, 500), figure_padding = (2, 6, 2, 2))
+function overview!(pos, p, title; xlabel = false)
+    ax = Axis(pos; aspect = DataAspect(), title = title, titlesize = 9, titlealign = :left, ylabel = "Northing (km)",
+              xticks = 2560:20:2660, yticks = 1100:20:1140, xticklabelsvisible = xlabel, limits = (MAPBOX.E..., MAPBOX.N...))
+    basemap!(ax, MAPBOX)
+    popcircles!(ax, p, MAPBOX, 0.5; k = 1.4)
+    lines!(ax, [ZOOM.E[1], ZOOM.E[2], ZOOM.E[2], ZOOM.E[1], ZOOM.E[1]], [ZOOM.N[1], ZOOM.N[1], ZOOM.N[2], ZOOM.N[2], ZOOM.N[1]];
+           color = :black, linewidth = 0.9)
+    label!(ax, filter(t -> !(ZOOM.E[1] < t[2] < ZOOM.E[2] && ZOOM.N[1] < t[3] < ZOOM.N[2]), PLACES))
+    star!(ax, 9)
+    return ax
+end
+function zoom!(pos, p, title; xlabel = false)
+    ax = Axis(pos; aspect = DataAspect(), title = title, titlesize = 9, titlealign = :left, xticks = 2590:10:2610,
+              yticks = 1115:5:1130, yaxisposition = :right, xticklabelsvisible = xlabel, limits = (ZOOM.E..., ZOOM.N...))
+    basemap!(ax, ZOOM)
+    sc = popcircles!(ax, p, ZOOM, 0.2)
+    label!(ax, ZPLACES)
+    star!(ax, 11)
+    return ax, sc
+end
+axa = overview!(fig[1, 1], pop46, "(a) January 1946")
+axb = overview!(fig[2, 1], pop25, "(b) $(STATPOP_YEAR)")
+axc, sc = zoom!(fig[1, 2], pop46, "(c) Sion–Sierre, 1946")
+axd, _ = zoom!(fig[2, 2], pop25, "(d) $(STATPOP_YEAR)"; xlabel = true)
+
+# (e) along the valley: inhabitants on the Quaternary fill per 4 km of easting
+eb = MAPBOX.E[1]:4.0:MAPBOX.E[2]
+jm = findall(MAPBOX.N[1] .<= y .<= MAPBOX.N[2])
+onfill(p) = [sum((p .* onq)[findall(eb[k] .<= x .< eb[k+1]), jm]) for k in 1:length(eb)-1]
+f46, f25 = onfill(pop46), onfill(pop25)
+ec = (eb[1:end-1] .+ eb[2:end]) ./ 2
+axe = Axis(fig[3, 1]; xlabel = "Easting (km)", ylabel = "Inhabitants\n(thousands)", title = "(e) Inhabitants on the Quaternary fill",
+           titlesize = 9, titlealign = :left, xticks = 2560:20:2660, limits = (MAPBOX.E..., 0, 24), yticks = 0:5:20)
+barplot!(axe, ec, f25 ./ 1e3; width = 3.4, color = (:firebrick, 0.8), label = "$(STATPOP_YEAR)")
+barplot!(axe, ec, f46 ./ 1e3; width = 1.8, color = :black, label = "1946")
+axislegend(axe; position = :rt, framevisible = false, labelsize = 8, patchsize = (10, 7), padding = 0,
+           orientation = :horizontal)
+# swissBEDROCK maps no Quaternary fill east of Visp
+vspan!(axe, NOFILL_E, MAPBOX.E[2]; color = (:grey, 0.15))
+text!(axe, (NOFILL_E + MAPBOX.E[2]) / 2, 0.5; space = :data, align = (:center, :bottom), fontsize = 7.5, color = :grey30,
+      text = "no fill\nmapped")
+text!(axe, NOFILL_E - 1, 0.66 * 22; align = (:right, :top), fontsize = 8,
+      text = @sprintf("Canton on the fill:\n%.0f %% of %.0fk (1946)\n%.0f %% of %.0fk (%d)", share(pop46), sum(pop46) / 1e3,
+                      share(pop25), sum(pop25) / 1e3, STATPOP_YEAR))
+linkxaxes!(axb, axe)
+
+gl = fig[3, 2] = GridLayout()
+Colorbar(gl[1, 1], sc; vertical = false, label = "Inhabitants per hectare", ticks = (log10.([1, 3, 10, 30, 100, 300]),
+         ["1", "3", "10", "30", "100", "300"]), height = 7, ticklabelsize = 8, labelsize = 8.5, flipaxis = false)
+Label(gl[2, 1], "Circles: cells of 500 m in (a, b),\n200 m in (c, d); area ∝ density"; fontsize = 8, justification = :left,
+      halign = :left)
+rowgap!(gl, 6)
+# the maps fill their cells: widths of the overview (W) and the close-ups sharing the same height
+W = 286.0
+H = W * diff([MAPBOX.N...])[1] / diff([MAPBOX.E...])[1]
+colsize!(fig.layout, 1, Fixed(W)); colsize!(fig.layout, 2, Fixed(H * diff([ZOOM.E...])[1] / diff([ZOOM.N...])[1]))
+rowsize!(fig.layout, 1, Fixed(H)); rowsize!(fig.layout, 2, Fixed(H))
+rowsize!(fig.layout, 3, Fixed(70)); colgap!(fig.layout, 6); rowgap!(fig.layout, 4)
 resize_to_layout!(fig)
 
 save(joinpath(FIGDIR, "population.png"), fig; px_per_unit = PPU)
+println("Figure size: ", fig.scene.viewport[].widths)
 run(`magick $(joinpath(FIGDIR, "population.png")) -resize 50% -quality 90 $(joinpath(FIGDIR, "population.jpg"))`)
 println("Wrote ", joinpath(FIGDIR, "population.jpg"))

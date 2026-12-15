@@ -27,8 +27,10 @@ in proportion to their dwellings. It misses the buildings demolished since, most
 population into former mayens and barns that now count as dwellings. The figure is made by
 `figures/population/make_figure.jl`.
 
-From 1946 to 2025 the population of the canton grew from 153 000 to 381 000. The share living on the Quaternary fill of
-the valleys (thicker than 20 m) rose from 19 % to 36 %, and most of the growth is on the floor of the Rhône valley,
-below 700 m: Sion, Sierre, Martigny, Monthey, Visp and Brig spread over the plain.
+The maps show circles on cells of 500 m, and the close-ups of Sion–Sierre, where the population grew most (from 42 000 to
+120 000 between E 2588–2608 and N 1116–1130), on cells of 200 m: their colour and area give the density. From 1946 to
+2025 the population of the canton grew from 153 000 to 381 000, and the share living on the Quaternary fill of the
+valleys (thicker than 20 m) rose from 19 % to 36 %. Along the valley (e), the inhabitants on the fill grew three- to
+tenfold, more than 25-fold around Sion. swissBEDROCK maps no fill east of Visp, so Brig does not count there.
 
 ![Population of the Valais in 1946 and 2025](figures/population/population.jpg)
