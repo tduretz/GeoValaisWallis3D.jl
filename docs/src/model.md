@@ -44,18 +44,22 @@ the national model of 2015 (version 221104), which does not cover this part of t
 [`synthetic_quaternary_fill`](@ref) fills it with a valley-shaped guess. On the valley floor east of the end of
 swissBEDROCK (the Quaternary of the tectonic map with a slope below 5°, connected to the swissBEDROCK fill), the thickness
 is `Hmax (1 − exp(−d / L))`, `d` the distance to the edge of the valley floor, with `Hmax` = 430 m and `L` = 260 m: the
-least-squares fit to swissBEDROCK in the plain from Sierre to Visp (rms misfit 87 m). The fill covers 6.6 km² from Visp
-to Brig, up to 390 m thick (mean 200 m). At the end of swissBEDROCK, it is thicker than the last section of the data
-(up to 390 m against about 250 m).
+least-squares fit to swissBEDROCK in the plain from Sierre to Visp (rms misfit 87 m). The valley is shallower than this
+profile at the end of swissBEDROCK (the last 700 m of data are 0.54 times the profile on the same cells): the profile is
+scaled by that ratio there and recovers linearly to the full profile 3 km to the east (`taper`), so that the fill does
+not jump at the end of the data. The fill covers 6.6 km² from Visp to Brig, up to 360 m thick (mean 180 m).
 
 The models put it in its own phase, `PHASES.synthetic_quaternary` (9), with the velocity law of the Quaternary unless
 `velocities` gives one for `synthetic_quaternary`: it is never mistaken for data, and can be changed or removed on its
 own. `synthetic_fill = false` in [`valais_model_maps`](@ref), [`build_valais_model`](@ref),
 [`valais_curvilinear_maps`](@ref), [`build_valais_curvilinear_model`](@ref) and [`curvilinear_density_model`](@ref) leaves
 the valley without fill, as in swissBEDROCK. The surface output of [`build_valais_model`](@ref) has its thickness
-(`SyntheticQuaternaryThickness`). The figure is made by `figures/synthetic_fill/make_figure.jl`.
+(`SyntheticQuaternaryThickness`). The figures are made by `figures/synthetic_fill/make_figure.jl` and
+`make_3d.jl` (GLMakie).
 
 ![The synthetic Quaternary fill east of Visp](figures/synthetic_fill/synthetic_fill.jpg)
+
+![The sedimentary infill of the Rhône valley in 3D](figures/synthetic_fill/rhone_infill_3d.jpg)
 
 ## Units, contacts and their order
 

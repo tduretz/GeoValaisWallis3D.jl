@@ -114,8 +114,8 @@ const SYNTHETIC_FILL_AREA = (E = (2634.3, 2700.0), N = (1120.0, 1140.0))
 const SYNTHETIC_FILL_PROFILE = (Hmax = 0.43, L = 0.26)
 
 """
-    synthetic_quaternary_fill(x, y; area = SYNTHETIC_FILL_AREA, Hmax = 0.43, L = 0.26, slope_max = 5.0, cache = true)
-        -> Matrix (km)
+    synthetic_quaternary_fill(x, y; area = SYNTHETIC_FILL_AREA, Hmax = 0.43, L = 0.26, slope_max = 5.0, taper = 3.0,
+                              cache = true) -> Matrix (km)
 
 A **synthetic** thickness of the Quaternary fill on the LV95 grid `x`, `y` (km), where swissBEDROCK has no data although
 the valley is filled: swissBEDROCK (Release 1) ends in the Rhône valley at E ≈ 2634.3 km, just east of Visp, with
@@ -128,19 +128,23 @@ Quaternary of the tectonic map (1:500 000) with a slope below `slope_max` degree
 that the profile continues across the end of swissBEDROCK. `Hmax` = 0.43 km and `L` = 0.26 km are the least-squares fit
 to swissBEDROCK in the Rhône plain from Sierre to Visp (rms misfit 87 m).
 
+At the end of swissBEDROCK, the valley is shallower than this profile (in the last 700 m of data, the fill is on average
+0.54 times the profile on the same cells). So that the fill does not jump there, the profile is scaled by that ratio at
+the western edge of `area` and recovers linearly to the full profile over `taper` km to the east.
+
 The fill is computed once at 50 m (cached in `data/raw/`) and averaged over the cells of `x`, `y`. The models put it in
 the phase `PHASES.synthetic_quaternary` (9), not `PHASES.quaternary` (1), so that it is never mistaken for data (see
 `synthetic_fill` in [`valais_model_maps`](@ref)).
 """
 function synthetic_quaternary_fill(x, y; area = SYNTHETIC_FILL_AREA, Hmax = SYNTHETIC_FILL_PROFILE.Hmax,
-                                   L = SYNTHETIC_FILL_PROFILE.L, slope_max = 5.0, cache = true)
-    xf, yf, S = _synthetic_fill_50m(area, Hmax, L, slope_max; cache)
+                                   L = SYNTHETIC_FILL_PROFILE.L, slope_max = 5.0, taper = 3.0, cache = true)
+    xf, yf, S = _synthetic_fill_50m(area, Hmax, L, slope_max, taper; cache)
     return _block_mean(xf, yf, S, x, y)
 end
 
-function _synthetic_fill_50m(area, Hmax, L, slope_max; cache = true)
+function _synthetic_fill_50m(area, Hmax, L, slope_max, taper; cache = true)
     dx = 0.05
-    tag = join(string.(round.((area.E..., area.N..., Hmax, L, slope_max), digits = 3)), "_")
+    tag = join(string.(round.((area.E..., area.N..., Hmax, L, slope_max, taper), digits = 3)), "_")
     file = datadir("raw", "synthetic_fill_$(tag).jls")
     cache && isfile(file) && return deserialize(file)
     # the area and 3 km around it, to measure the width of the valley across the end of swissBEDROCK
@@ -156,6 +160,14 @@ function _synthetic_fill_50m(area, Hmax, L, slope_max; cache = true)
     target = [area.E[1] <= xf[i] <= area.E[2] && area.N[1] <= yf[j] <= area.N[2] && linked[i, j] && q[i, j] <= 0
               for i in eachindex(xf), j in eachindex(yf)]
     S = _synthetic_thickness(valley, target, dx; Hmax, L)
+    # taper: scaled to the last 700 m of swissBEDROCK at the edge of the area, the full profile `taper` km east of it
+    full = _synthetic_thickness(valley, valley, dx; Hmax, L)
+    last = [area.E[1] - 0.7 <= xf[i] < area.E[1] && q[i, j] > 0 for i in eachindex(xf), j in eachindex(yf)]
+    c = any(last) ? clamp(mean(q[last]) / mean(full[last]), 0.1, 1.0) : 1.0
+    for j in eachindex(yf), i in eachindex(xf)
+        S[i, j] *= taper > 0 ? c + (1 - c) * clamp((xf[i] - area.E[1]) / taper, 0.0, 1.0) : 1.0
+    end
+    @info "Synthetic Quaternary fill: scaled by $(round(c, digits = 2)) at the end of swissBEDROCK, full profile $(taper) km east of it"
     mkpath(datadir("raw")); serialize(file, (xf, yf, S))
     return xf, yf, S
 end
