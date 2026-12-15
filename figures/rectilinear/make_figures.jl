@@ -125,20 +125,21 @@ if "sections" in WHICH
     sq(a) = dropdims(a, dims = findfirst(==(1), size(a)))
     phcols = [:white, "#e9c46a", "#8fb8de", "#c0504d", "#7f6a93", "#3d5a40", "#2a9d8f"]
     phnames = ["air", "Quaternary", "consolidated sediments", "upper crust", "lower crust", "mantle", "Adriatic mantle"]
-    phcm = cgrad(phcols, 7, categorical = true)
+    # phases 0–9: with glacier ice, lake water and the synthetic Quaternary fill east of Visp (phase 9, not data)
+    phcm = cgrad([phcols; "#bfe3f2"; "#2f6db5"; "#d6589f"], 10, categorical = true)
     fig = Figure(size = (1500, 1250))
     secs = [(A, maps.y, "A–A' (N–S, E = $(SEC_A.E) km)", "N (km)"), (B, maps.x, "B–B' (W–E, N = $(SEC_B.N) km)", "E (km)")]
     for (c, (S, h, name, xl)) in enumerate(secs)
         ph = Float64.(sq(S.Phases)); air = ph .== 0
         ax1 = Axis(fig[1, c], title = "$name: phases", ylabel = "elevation (km)")
-        heatmap!(ax1, h, maps.z, ph, colormap = phcm, colorrange = (-0.5, 6.5))
+        heatmap!(ax1, h, maps.z, ph, colormap = phcm, colorrange = (-0.5, 9.5))
         ax2 = Axis(fig[2, c], title = "$name: Vs (first-order velocity laws)", ylabel = "elevation (km)")
         h2 = heatmap!(ax2, h, maps.z, nanmask(sq(S.Vs), air), colormap = :lipari, colorrange = (0.3, 4.6), nan_color = :white)
         ax3 = Axis(fig[3, c], title = "$name: temperature (3D-ALPS-TR)", ylabel = "elevation (km)")
         h3 = heatmap!(ax3, h, maps.z, nanmask(sq(S.Temperature), air), colormap = :lajolla, colorrange = (0, 1200), nan_color = :white)
         contour!(ax3, h, maps.z, nanmask(sq(S.Temperature), air), levels = 200:200:1200, color = (:black, 0.5), linewidth = 0.6, labels = true, labelsize = 9)
         ax4 = Axis(fig[4, c], title = "$name: phases near the surface (vertically stretched)", ylabel = "elevation (km)", xlabel = xl)
-        heatmap!(ax4, h, maps.z, ph, colormap = phcm, colorrange = (-0.5, 6.5))
+        heatmap!(ax4, h, maps.z, ph, colormap = phcm, colorrange = (-0.5, 9.5))
         for ax in (ax1, ax2, ax3)
             ylims!(ax, -70, 5); xlims!(ax, extrema(h)...)
         end

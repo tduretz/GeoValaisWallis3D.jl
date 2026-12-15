@@ -6,7 +6,7 @@ files are stored in the repository.
 | Component | Dataset | Source / licence | In the package |
 |:---|:---|:---|:---|
 | Topography | swissALTIRegio (10 m DEM) — Valais window read over HTTP | swisstopo, [data.geo.admin.ch](https://data.geo.admin.ch/browser/index.html#/collections/ch.swisstopo.swissaltiregio), OGD | [`fetch_topography`](@ref) |
-| Quaternary deposits | swissBEDROCK3D (release 15 Oct 2026): bedrock elevation, thickness of unconsolidated deposits (10 m) | swisstopo, [swissBEDROCK](https://www.swisstopo.admin.ch/en/3d-swissbedrock-en), OGD | [`fetch_swissbedrock`](@ref) |
+| Quaternary deposits | swissBEDROCK3D (release 15 Oct 2026): bedrock elevation, thickness of unconsolidated deposits (10 m) | swisstopo, [swissBEDROCK](https://www.swisstopo.admin.ch/en/3d-swissbedrock-en), OGD | [`fetch_swissbedrock`](@ref); no data east of Visp: [`synthetic_quaternary_fill`](@ref) (phase 9) |
 | Surface geology | Tectonic Map of Switzerland 1:500 000 | swisstopo, `ch.swisstopo.geologie-tektonische_karte`, OGD | [`download_tectonic_map`](@ref), [`tectonic_map_on_grid`](@ref) |
 | Crustal layers, density | 3D-ALPS (20 km grid): sediments, upper/lower crust, lithospheric mantle | Spooner et al. (2019), [doi:10.5880/GFZ.4.5.2019.004](https://doi.org/10.5880/GFZ.4.5.2019.004), CC BY 4.0 | [`download_3dalps`](@ref), [`alps3d_on_grid`](@ref) |
 | Temperature | 3D-ALPS-TR steady-state thermal model | Spooner et al. (2020), [doi:10.5880/GFZ.4.5.2020.007](https://doi.org/10.5880/GFZ.4.5.2020.007), CC BY 4.0 | [`download_3dalps_tr`](@ref), [`temperature_3dalps`](@ref) |

@@ -116,7 +116,7 @@ end
                             fine_min = 0.25, depths = (fine_depth,), interfaces = (:base_cs, :conrad, :moho),
                             columns = :uniform, dx_data = dx, spacing = :uniform, min_thickness = 0.001,
                             interface_above = false, heights = true, morcles = true, glaciers = false,
-                            lakes = false) -> NamedTuple
+                            lakes = false, synthetic_fill = true) -> NamedTuple
 
 The 3D model on a curvilinear mesh, as maps: the column axes `x`, `y` (LV95, km), the heights `z` of the mesh (an array
 `(nx, ny, nz)`, see [`curvilinear_levels`](@ref)), the layer `interfaces` ([`model_interfaces`](@ref)), the meshed
@@ -132,6 +132,7 @@ layer (`fine_depth` km), 100 m down to the base of the consolidated sediments, 5
   [`column_units`](@ref)), e.g. Adriatic mantle on the European Moho under the Adriatic wedge; by default the unit below.
 - `glaciers`, `lakes`: ice and lake water between the topography and the solid surface, as in
   [`valais_model_maps`](@ref). The top level stays the topography, so they lie inside the near-surface layer.
+- `synthetic_fill = true`: the synthetic Quaternary fill east of Visp, in its own phase, as in [`valais_model_maps`](@ref).
 - `heights = false`: `z` is `nothing` (for meshes too large for one process): [`valais_model_block`](@ref) and
   [`curvilinear_heights`](@ref) make the heights of the columns they need.
 
@@ -141,11 +142,13 @@ nodes: the top level is the topography.
 function valais_curvilinear_maps(r::ValaisRegion = valais_region(); dx = 0.25, dz = (0.025, 0.1, 0.5, 0.5, 1.0),
                                  fine_depth = 1.0, fine_min = 0.25, depths = (fine_depth,), interfaces = (:base_cs, :conrad, :moho),
                                  columns = :uniform, dx_data = dx, spacing = :uniform, min_thickness = 0.001,
-                                 interface_above = false, heights = true, morcles = true, glaciers = false, lakes = false)
+                                 interface_above = false, heights = true, morcles = true, glaciers = false, lakes = false,
+                                 synthetic_fill = true)
     columns in (:uniform, :sbp) || throw(ArgumentError("columns = :uniform or :sbp"))
     if columns === :uniform
         x, y, topo = fetch_topography(r; dx = dx)
         _, _, _, tmud = fetch_swissbedrock(r; dx = dx)
+        syn = synthetic_fill ? synthetic_quaternary_fill(x, y) : nothing
         B = ice_water_thickness(r, topo; dx, glaciers, lakes)
     else
         xr, yr, tr = fetch_topography(r; dx = dx_data)
@@ -155,9 +158,10 @@ function valais_curvilinear_maps(r::ValaisRegion = valais_region(); dx = 0.25, d
         y = sbp_nodes(r.N[1], r.N[2], round(Int, (r.N[2] - r.N[1]) / dx) + 1)
         topo = _bilinear_raster(xr, yr, replace(tr, NaN => 0.0), x, y)
         tmud = _bilinear_raster(xr, yr, qr, x, y)
+        syn = synthetic_fill ? _bilinear_raster(xr, yr, synthetic_quaternary_fill(xr, yr), x, y) : nothing
         B = map(a -> _bilinear_raster(xr, yr, a, x, y), Br)
     end
-    I = model_interfaces(x, y, topo, tmud; B...)
+    I = model_interfaces(x, y, topo, tmud; B..., synthetic = syn)
     S = meshing_surfaces(I, r.z[1]; fine_depth, fine_min, depths, interfaces)
     nz = layer_cells(S, dz; spacing)
     L = heights ? curvilinear_levels(x, y, S; nz, spacing, min_thickness) : nothing
@@ -181,7 +185,7 @@ end
 """
     build_valais_curvilinear_model(r = valais_region(); dx = 0.25, dz = (0.025, 0.1, 0.5, 0.5, 1.0), fine_depth = 1.0,
                                    spacing = :uniform, min_thickness = 0.001, velocities = DEFAULT_VELOCITIES,
-                                   morcles = true, temperature = true, glaciers = false, lakes = false,
+                                   morcles = true, temperature = true, glaciers = false, lakes = false, synthetic_fill = true,
                                    outdir = datadir("output"), write = true)
         -> (; model, surfaces, maps)
 
@@ -194,8 +198,10 @@ with the height of each meshed surface. With `write`, both are written to ParaVi
 function build_valais_curvilinear_model(r::ValaisRegion = valais_region(); dx = 0.25, dz = (0.025, 0.1, 0.5, 0.5, 1.0),
                                         fine_depth = 1.0, fine_min = 0.25, spacing = :uniform, min_thickness = 0.001,
                                         velocities = DEFAULT_VELOCITIES, morcles = true, temperature = true,
-                                        glaciers = false, lakes = false, outdir = datadir("output"), write = true)
-    maps = valais_curvilinear_maps(r; dx, dz, fine_depth, fine_min, spacing, min_thickness, morcles, glaciers, lakes)
+                                        glaciers = false, lakes = false, synthetic_fill = true, outdir = datadir("output"),
+                                        write = true)
+    maps = valais_curvilinear_maps(r; dx, dz, fine_depth, fine_min, spacing, min_thickness, morcles, glaciers, lakes,
+                                   synthetic_fill)
     fields = valais_model_block(maps; velocities, temperature)
     X, Y, _ = xyz_grid(maps.x, maps.y, 1:size(maps.z, 3))
     model = CartData(X, Y, maps.z, fields)
@@ -215,7 +221,7 @@ end
 """
     curvilinear_density_model(r = valais_region(); pad = 20.0, dx = 1.0, sub = 4, nsub_z = 4,
                               dz = (0.25, 0.5, 2.0, 2.5, 5.0), fine_depth = 1.0, fine_min = 0.25, min_thickness = 0.001,
-                              glaciers = false, lakes = false)
+                              glaciers = false, lakes = false, synthetic_fill = true)
         -> (; x, y, z, rho, levels, nz, topo, maps)
 
 Density [kg/m³] of the model at the nodes of a coarse curvilinear mesh for gravity: columns every `dx` km over the region
@@ -224,11 +230,12 @@ The density of a node is the mean over its dual cell: `sub × sub` columns of th
 in each, at the depths below the topography of the dual cell (so that every sample is below the surface of its own
 column). In the padding, the model has no Quaternary deposits (no swissBEDROCK); topography, 3D-ALPS and Moho are used
 as in the region. `maps` holds the interfaces at `dx / sub` over the padded region. `glaciers`, `lakes`: ice and lake water
-over the whole padded region (see [`ice_water_thickness`](@ref)).
+over the whole padded region (see [`ice_water_thickness`](@ref)). `synthetic_fill`: the synthetic Quaternary fill east of
+Visp ([`synthetic_quaternary_fill`](@ref)).
 """
 function curvilinear_density_model(r::ValaisRegion = valais_region(); pad = 20.0, dx = 1.0, sub = 4, nsub_z = 4,
                                    dz = (0.25, 0.5, 2.0, 2.5, 5.0), fine_depth = 1.0, fine_min = 0.25, min_thickness = 0.001,
-                                   glaciers = false, lakes = false)
+                                   glaciers = false, lakes = false, synthetic_fill = true)
     P = ValaisRegion((r.E[1] - pad, r.E[2] + pad), (r.N[1] - pad, r.N[2] + pad), r.z)
     dxf = dx / sub
     xf, yf, topof = fetch_topography(P; dx = dxf)
@@ -238,7 +245,8 @@ function curvilinear_density_model(r::ValaisRegion = valais_region(); pad = 20.0
     tmud = zeros(length(xf), length(yf))
     oi, oj = round(Int, (xr[1] - xf[1]) / dxf), round(Int, (yr[1] - yf[1]) / dxf)
     tmud[oi .+ eachindex(xr), oj .+ eachindex(yr)] .= replace(tr, NaN => 0.0)
-    If = model_interfaces(xf, yf, topof, tmud; ice_water_thickness(P, topof; dx = dxf, glaciers, lakes)...)
+    If = model_interfaces(xf, yf, topof, tmud; ice_water_thickness(P, topof; dx = dxf, glaciers, lakes)...,
+                          synthetic = synthetic_fill ? synthetic_quaternary_fill(xf, yf) : nothing)
     maps = (; x = xf, y = yf, z = nothing, interfaces = If, morcles = read_morcles())
     # coarse columns: block means of the fine surfaces
     nx, ny = length(xf) ÷ sub, length(yf) ÷ sub

@@ -59,7 +59,8 @@ mix(a, b, w) = (a = Makie.to_color(a); b = Makie.to_color(b); RGBf((1 - w) * a.r
 col_index(v, a) = argmin(abs.(v .- a))
 msize(m) = 0.7 + 0.55 * max(m, 0.0)^1.5
 starsize(mw) = 8 + 9 * (mw - 5)                                     # stars of the historical earthquakes, by Mw
-phc(p) = Makie.to_color(PHCOLS[clamp(p, 0, 6) + 1])
+# phase 9, the synthetic Quaternary fill east of Visp (not data), in its own colour; ice and water (7, 8) are off here
+phc(p) = Makie.to_color(p == 9 ? "#d6589f" : PHCOLS[clamp(p, 0, 6) + 1])
 function tmpfile(name)
     d = joinpath(tempdir(), "sierre1946"); mkpath(d); joinpath(d, name)
 end

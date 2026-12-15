@@ -11,6 +11,8 @@ const PHASES = (
     adriatic_mantle = 6,         # Adriatic mantle wedge (Ivrea body): below Adriatic Moho, above European Moho
     ice = 7,                     # glaciers (Swiss Glacier Thickness R2020; `glaciers = true`)
     water = 8,                   # lakes (swissBATHY3D; `lakes = true`)
+    synthetic_quaternary = 9,    # SYNTHETIC Quaternary fill where swissBEDROCK has no data (Rhône valley east of Visp;
+                                 # see synthetic_quaternary_fill; `synthetic_fill = true`): not data, a valley-shaped guess
 )
 const PHASE_NAMES = Dict(v => k for (k, v) in pairs(PHASES))
 
@@ -22,7 +24,10 @@ Layer interfaces on the LV95 grid `x`, `y` from the combined data sets:
 - `ice`, `water` : ice thickness and water depth (km; keywords, default 0, see [`ice_water_thickness`](@ref))
 - `solid`   : solid surface = topo - ice - water (the glacier bed, the lake floor, or the topography)
 - `bed`     : bedrock = solid - Quaternary thickness (swissBEDROCK counts it from the glacier bed and the lake floor;
-              0 thickness outside CH)
+              0 thickness outside CH), with the synthetic fill where it is given
+- `quat_thickness` : the Quaternary thickness, data and synthetic; `quat_synthetic` : `true` in the columns whose fill is
+              synthetic ([`synthetic_quaternary_fill`](@ref), keyword `synthetic`, km; where it is thicker than the
+              swissBEDROCK fill of the cell). Their fill is the phase `PHASES.synthetic_quaternary` (9).
 - `base_cs` : base of consolidated sediments = min(bedrock, 3D-ALPS top of upper crust)
 - `moho_eu`, `moho_ad` : European / Adriatic Moho (Spada et al. 2013)
 - `wedge_base` : base of the Adriatic mantle wedge (Ivrea body), where `moho_ad` exists: the European Moho, except within
@@ -32,7 +37,7 @@ Layer interfaces on the LV95 grid `x`, `y` from the combined data sets:
              thickness between `base_cs` and the Spada Moho
 - `rho_*`   : 3D-ALPS densities of consolidated sediments, upper/lower crust, mantle
 """
-function model_interfaces(x, y, topo, tmud; ice = nothing, water = nothing, wedge_taper = 20.0)
+function model_interfaces(x, y, topo, tmud; ice = nothing, water = nothing, wedge_taper = 20.0, synthetic = nothing)
     Ee, Ne, Ze = read_moho_spada(1)
     Ea, Na, Za = read_moho_spada(2)
     moho_eu = interpolate_scattered(Ee, Ne, Ze, x, y; radius = 7.5)
@@ -41,6 +46,9 @@ function model_interfaces(x, y, topo, tmud; ice = nothing, water = nothing, wedg
     a = alps3d_on_grid(x, y)
     t = replace(topo, NaN => 0.0)
     q = clamp.(replace(tmud, NaN => 0.0), 0.0, Inf)
+    s = synthetic === nothing ? zeros(size(q)) : clamp.(replace(Float64.(synthetic), NaN => 0.0), 0.0, Inf)
+    quat_synthetic = s .> q
+    q = q .+ s
     h = ice === nothing ? zeros(size(t)) : Float64.(ice)
     w = water === nothing ? zeros(size(t)) : Float64.(water)
     solid = t .- h .- w
@@ -48,7 +56,7 @@ function model_interfaces(x, y, topo, tmud; ice = nothing, water = nothing, wedg
     base_cs = max.(min.(bed, a.top_uc), moho_eu .+ 2.0)
     f = clamp.((a.top_uc .- a.top_lc) ./ (a.top_uc .- a.top_lm), 0.05, 0.95)
     conrad = base_cs .- f .* (base_cs .- moho_eu)
-    return (; topo = t, ice = h, water = w, solid, bed, quat_thickness = q, base_cs, conrad, moho_eu, moho_ad,
+    return (; topo = t, ice = h, water = w, solid, bed, quat_thickness = q, quat_synthetic, base_cs, conrad, moho_eu, moho_ad,
             wedge_base = wbase, rho_cs = a.rho_cs, rho_uc = a.rho_uc, rho_lc = a.rho_lc, rho_lm = a.rho_lm)
 end
 
@@ -149,7 +157,7 @@ end
 """
     valais_model_maps(r = valais_region(); dx = 0.25, z = nothing, fine_band = :auto, dz_fine = 0.025,
                       dz_max_up = 0.25, dz_max_down = 2.0, growth = 1.08, morcles = true, min_fill = 0.0,
-                      glaciers = false, lakes = false) -> NamedTuple
+                      glaciers = false, lakes = false, synthetic_fill = true) -> NamedTuple
 
 The 3D model as maps: the grid axes `x`, `y` (LV95, km; uniform spacing `dx`) and `z` (vertical levels, see
 [`refined_levels`](@ref); `fine_band = :auto` derives the refined band from swissBEDROCK, or pass a tuple
@@ -164,16 +172,21 @@ half of it. The default `0` keeps all deposits.
 topography and the solid surface, see [`ice_water_thickness`](@ref). Without them the model fills the glaciers with rock
 and the lakes with Quaternary deposits.
 
+`synthetic_fill = true`: where swissBEDROCK has no data in the Rhône valley east of Visp, a synthetic, valley-shaped
+Quaternary fill ([`synthetic_quaternary_fill`](@ref)) in its own phase, `PHASES.synthetic_quaternary` (9), with the
+velocity law `synthetic_quaternary` (by default that of the Quaternary). `false`: no fill there, as in swissBEDROCK.
+
 This is all that is needed to fill any part of the 3D grid with [`valais_model_block`](@ref); it is small (2D), so every
 process of a parallel run can hold it.
 """
 function valais_model_maps(r::ValaisRegion = valais_region(); dx = 0.25, z = nothing, fine_band = :auto, dz_fine = 0.025,
                            dz_max_up = 0.25, dz_max_down = 2.0, growth = 1.08, morcles = true, min_fill = 0.0,
-                           glaciers = false, lakes = false)
+                           glaciers = false, lakes = false, synthetic_fill = true)
     x, y, topo = fetch_topography(r; dx = dx)
     _, _, _, tmud = fetch_swissbedrock(r; dx = dx)
+    syn = synthetic_fill ? synthetic_quaternary_fill(x, y) : nothing
     if z === nothing
-        band = fine_band === :auto ? fine_band_from_bedrock(topo, tmud) : fine_band
+        band = fine_band === :auto ? fine_band_from_bedrock(topo, syn === nothing ? tmud : replace(tmud, NaN => 0.0) .+ syn) : fine_band
         z = refined_levels(r.z[1], r.z[2]; fine = band, dz_fine, dz_max_up, dz_max_down, growth)
         @info "Vertical grid: $(length(z)) levels, dz = $(dz_fine) km in [$(round(band[1], digits=3)), $(round(band[2], digits=3))] km"
     end
@@ -181,9 +194,10 @@ function valais_model_maps(r::ValaisRegion = valais_region(); dx = 0.25, z = not
         thin = drop_thin_deposits(topo, tmud, z, min_fill)
         @info "Quaternary deposits filling less than $(min_fill) of the top cell dropped in $(count(.!isequal.(thin, tmud))) of $(count(>(0), replace(tmud, NaN => 0.0))) columns with deposits"
         tmud = thin
+        syn === nothing || (syn = drop_thin_deposits(topo, syn, z, min_fill))
     end
     B = ice_water_thickness(r, topo; dx, glaciers, lakes)
-    interfaces = model_interfaces(x, y, topo, tmud; B...)
+    interfaces = model_interfaces(x, y, topo, tmud; B..., synthetic = syn)
     return (; x, y, z, interfaces, morcles = morcles ? read_morcles() : nothing)
 end
 
@@ -206,7 +220,9 @@ function _phase_inside(I, i, j, z)
     if haskey(I, :solid) && z > I.solid[i, j]
         return I.water[i, j] > 0 ? PHASES.water : PHASES.ice
     end
-    z > I.bed[i, j] && return PHASES.quaternary
+    if z > I.bed[i, j]
+        return haskey(I, :quat_synthetic) && I.quat_synthetic[i, j] ? PHASES.synthetic_quaternary : PHASES.quaternary
+    end
     z > I.base_cs[i, j] && return PHASES.consolidated_sediments
     mad, meu = I.moho_ad[i, j], I.moho_eu[i, j]
     wb = haskey(I, :wedge_base) ? I.wedge_base[i, j] : meu             # (interfaces without it: the wedge reaches the Moho)
@@ -289,6 +305,7 @@ _law(V, name) = haskey(V, name) ? V[name] : DEFAULT_VELOCITIES[name]
 # velocity law and 3D-ALPS density of a solid phase below the solid surface
 function _phase_law(V, I, i, j, ph)
     ph == PHASES.quaternary             && return V.quaternary, NaN
+    ph == PHASES.synthetic_quaternary   && return (haskey(V, :synthetic_quaternary) ? V.synthetic_quaternary : V.quaternary), NaN
     ph == PHASES.consolidated_sediments && return V.consolidated_sediments, I.rho_cs[i, j]
     ph == PHASES.upper_crust            && return V.upper_crust, I.rho_uc[i, j]
     ph == PHASES.lower_crust            && return V.lower_crust, I.rho_lc[i, j]
@@ -326,7 +343,7 @@ function _model_point(maps, i, j, zk, V = DEFAULT_VELOCITIES, col = column_units
     # the Morcles model replaces the units below the bedrock surface in its box (a lower-order unit of the sediments and
     # the upper crust)
     mu = Int8(0)
-    if mm !== nothing && ph != PHASES.quaternary
+    if mm !== nothing && ph != PHASES.quaternary && ph != PHASES.synthetic_quaternary
         mu = morcles_unit_at(mm, maps.x[i], maps.y[j], zk)
         mu > 0 && (ph = mu == 1 ? PHASES.upper_crust : PHASES.consolidated_sediments)
     end
@@ -343,6 +360,7 @@ end
 # Adriatic mantle wedge is not in this order (rank 0): it lies over mantle or crust, below the consolidated sediments
 const _PHASE_RANK = let r = zeros(Int, length(PHASES))
     for (p, k) in ((:mantle, 1), (:lower_crust, 2), (:upper_crust, 3), (:consolidated_sediments, 4), (:quaternary, 5),
+                   (:synthetic_quaternary, 5),
                    (:ice, 6), (:water, 6), (:air, 7))
         r[PHASES[p] + 1] = k
     end
@@ -355,7 +373,7 @@ end
 Check the order of the phases in every column of a model (`Phases` of [`valais_model_block`](@ref), on a rectilinear
 grid or a curvilinear mesh; the third index goes upward). From the bottom to the top of a column, the phases follow
 
-    mantle → lower crust → upper crust → consolidated sediments → Quaternary → ice or water → air
+    mantle → lower crust → upper crust → consolidated sediments → Quaternary (data or synthetic) → ice or water → air
 
 and any of them may be missing. A node is a violation if it is lower in this order than the node below it, e.g. lower
 crust over upper crust. The Adriatic mantle wedge (Ivrea body) is an emplaced body, not a layer of this order: it may lie
@@ -447,7 +465,7 @@ end
     build_valais_model(r = valais_region(); dx = 0.25, dx_surface = 0.1, z = nothing,
                        fine_band = :auto, dz_fine = 0.025, dz_max_up = 0.25, dz_max_down = 2.0,
                        growth = 1.08, velocities = DEFAULT_VELOCITIES, morcles = true, min_fill = 0.0,
-                       temperature = true, air_value = NaN, glaciers = false, lakes = false,
+                       temperature = true, air_value = NaN, glaciers = false, lakes = false, synthetic_fill = true,
                        outdir = datadir("output"), write = true)
 
 Build the Valais 3D geological / seismic velocity model on a rectilinear Cartesian LV95 grid (km):
@@ -470,19 +488,21 @@ to build only a part of it.
 function build_valais_model(r::ValaisRegion = valais_region(); dx = 0.25, dx_surface = 0.1, z = nothing,
                             fine_band = :auto, dz_fine = 0.025, dz_max_up = 0.25, dz_max_down = 2.0,
                             growth = 1.08, velocities = DEFAULT_VELOCITIES, morcles = true, min_fill = 0.0,
-                            temperature = true, air_value = NaN, glaciers = false, lakes = false,
+                            temperature = true, air_value = NaN, glaciers = false, lakes = false, synthetic_fill = true,
                             outdir = datadir("output"), write = true)
     # ---------------- surface (high resolution) ----------------
     xs, ys, topo_s = fetch_topography(r; dx = dx_surface)
     _, _, bem_s, tmud_s = fetch_swissbedrock(r; dx = dx_surface)
     tecto = tectonic_map_on_grid(xs, ys)
     B_s = ice_water_thickness(r, topo_s; dx = dx_surface, glaciers, lakes)
-    I_s = model_interfaces(xs, ys, topo_s, tmud_s; B_s...)
+    syn_s = synthetic_fill ? synthetic_quaternary_fill(xs, ys) : zeros(size(topo_s))
+    I_s = model_interfaces(xs, ys, topo_s, tmud_s; B_s..., synthetic = syn_s)
     Xs, Ys, Zs = xyz_grid(xs, ys, 0.0)
     Zs[:, :, 1] .= topo_s
     s3(a) = reshape(a, size(a)..., 1)
     surface = CartData(Xs, Ys, Zs, (
         Topography = s3(topo_s), BedrockElevation = s3(bem_s), QuaternaryThickness = s3(tmud_s),
+        SyntheticQuaternaryThickness = s3(syn_s),
         TectoLevel1 = s3(tecto.level1), TectoLevel2 = s3(tecto.level2), TectoUnit = s3(tecto.unit),
         QuaternaryMap = s3(Int.(tecto.quaternary)), IceThickness = s3(I_s.ice), WaterDepth = s3(I_s.water),
         BaseConsolidatedSediments = s3(I_s.base_cs), UpperLowerCrust = s3(I_s.conrad),
@@ -490,7 +510,8 @@ function build_valais_model(r::ValaisRegion = valais_region(); dx = 0.25, dx_sur
     ))
 
     # ---------------- 3D grid ----------------
-    maps = valais_model_maps(r; dx, z, fine_band, dz_fine, dz_max_up, dz_max_down, growth, morcles, min_fill, glaciers, lakes)
+    maps = valais_model_maps(r; dx, z, fine_band, dz_fine, dz_max_up, dz_max_down, growth, morcles, min_fill, glaciers, lakes,
+                             synthetic_fill)
     z = maps.z
     nx, ny, nz = length(maps.x), length(maps.y), length(z)
     @info "3D grid: $(nx) × $(ny) × $(nz) = $(round(nx*ny*nz/1e6, digits=1)) M cells"
