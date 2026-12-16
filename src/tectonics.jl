@@ -84,3 +84,29 @@ function tectonic_map_on_grid(x, y; path = download_tectonic_map())
     end
     return TectonicMap(codes..., quat, names...)
 end
+
+"""
+    fault_traces(r = valais_region(); margin = 0, path = download_tectonic_map()) -> NamedTuple of vectors
+
+The tectonic lines of the swisstopo *Tectonic Map of Switzerland 1:500 000* (layer `tecto_lines_en`) that have at least
+one vertex in the region `r` enlarged by `margin` (km): `kind` (e.g. "Fault", "Thrust fault", "Normal fault",
+"Major fault", "Axial trace of an anticline or antiform"), `name` ("-" if unnamed), `status` ("certain", "assumed"),
+and the traces `E`, `N` (LV95 km, one vector of vertices per line; multi-part lines are split).
+"""
+function fault_traces(r::ValaisRegion = valais_region(); margin = 0, path = download_tectonic_map())
+    kind = String[]; name = String[]; status = String[]; E = Vector{Float64}[]; N = Vector{Float64}[]
+    AG.read(path) do ds
+        for f in AG.getlayer(ds, "tecto_lines_en")
+            g = AG.getgeom(f)
+            parts = startswith(string(AG.getgeomtype(g)), "wkbMultiLineString") ? [AG.getgeom(g, i) for i in 0:AG.ngeom(g)-1] : [g]
+            for p in parts
+                e = [AG.getx(p, i) / 1e3 for i in 0:AG.ngeom(p)-1]
+                n = [AG.gety(p, i) / 1e3 for i in 0:AG.ngeom(p)-1]
+                any(_inside(e[i], n[i], r, margin) for i in eachindex(e)) || continue
+                push!(kind, something(AG.getfield(f, "Kind_EN"), "-")); push!(name, something(AG.getfield(f, "Name_EN"), "-"))
+                push!(status, something(AG.getfield(f, "Status_EN"), "-")); push!(E, e); push!(N, n)
+            end
+        end
+    end
+    return (; kind, name, status, E, N)
+end
