@@ -285,7 +285,7 @@ if "layers" in WHICH
     fig = Figure(size = (1500, 760))
     panels = [
         ("Mesh level $(L.topography): topography (swissALTIRegio); glaciers, lakes", topo, :batlowW, (0.3, 4.2), "elevation (km)", nothing),
-        ("Quaternary thickness (swissBEDROCK), in the 25 m layer", nanmask(1e3 .* I.quat_thickness, I.quat_thickness .<= 0.002), Reverse(:lapaz), (0, 600), "thickness (m)", nothing),
+        ("Quaternary thickness: swissBEDROCK; synthetic east of Visp (pink outline)", nanmask(1e3 .* I.quat_thickness, I.quat_thickness .<= 0.002), Reverse(:lapaz), (0, 600), "thickness (m)", nothing),
         ("Mesh level $(L.base_cs): base of consolidated sediments", Z[:, :, L.base_cs], :batlow, (-12, 3), "elevation (km)", :base_cs),
         ("Mesh level $(L.conrad): Conrad", Z[:, :, L.conrad], :batlow, (-35, -10), "elevation (km)", nothing),
         ("Mesh level $(L.moho): European Moho (Spada et al. 2013)", Z[:, :, L.moho], :batlow, (-60, -28), "elevation (km)", nothing),
@@ -299,6 +299,8 @@ if "layers" in WHICH
         hm = heatmap!(ax, x, y, A, colormap = cm, colorrange = cr, alpha = k == 1 ? 0.55 : 0.8, nan_color = :transparent)
         k >= 3 && contour!(ax, x, y, A, levels = range(cr..., step = k >= 5 ? 5 : 2.5), color = (:black, 0.5), linewidth = 0.6)
         isnothing(mv) || contour!(ax, x, y, Float64.(moved(mv)), levels = [0.5], color = :red, linewidth = 1.0)
+        k == 2 && any(I.quat_synthetic) &&   # the synthetic fill (phase 9), not data
+            contour!(ax, x, y, Float64.(I.quat_synthetic), levels = [0.5], color = SYNCOL, linewidth = 1.6)
         if k <= 2       # glaciers (Grab et al. 2021) and lakes (swissBATHY3D)
             contour!(ax, x, y, LBW.ice, levels = [0.01], color = :steelblue4, linewidth = 0.7)
             contour!(ax, x, y, LBW.water, levels = [0.002], color = LAKECOL, linewidth = 1.2)

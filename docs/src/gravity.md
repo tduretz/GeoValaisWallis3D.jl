@@ -92,11 +92,13 @@ reference is 2670 kg/m³ above sea level and the mean density per 500 m depth bi
 
 | inversion | unknowns | LSQR iterations | time on the Apple M2 Max GPU | rms misfit, start → final |
 |:---|:---|:---|:---|:---|
-| curvilinear mesh (this folder) | 1.49 M | 66 | 158 s | 17.2 → 1.9 mGal |
+| curvilinear mesh (this folder) | 1.49 M | 65 | 134 s | 19.4 → 1.9 mGal |
 | rectilinear grid (rectilinear grid (above)) | 1.0 M | 62 | 71 s | 18.1 → 1.9 mGal |
 
-The starting misfit is lower here: the padding now holds the model (topography, 3D-ALPS, Moho) instead of uniform
-densities. The Ivrea body again needs about +200 kg/m³.
+The padding of the curvilinear inversion holds the model (topography, 3D-ALPS, Moho) instead of uniform densities. Its
+starting model has the tapered Adriatic wedge and the synthetic Quaternary fill east of Visp, which the rectilinear run
+predates: the lighter wedge leaves more of the Ivrea anomaly to the inversion, and the Ivrea body again needs about
++200 kg/m³.
 
 ![Density inversion](figures/curvilinear/density.jpg)
 
