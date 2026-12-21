@@ -39,7 +39,7 @@ export fetch_seismicity, fetch_macroseismic, fetch_focal_mechanisms, read_focal_
 export fault_vectors, pt_axes, beachball
 export fetch_census_population, commune_boundaries, communes_on_grid, fetch_statpop, fetch_buildings
 export download_glacier_beds, fetch_glacier_bed, fetch_lake_bathymetry, ice_water_thickness
-export download_tectonic_map, tectonic_map_on_grid, TectonicMap
+export download_tectonic_map, tectonic_map_on_grid, TectonicMap, fault_traces
 export download_moho_spada, read_moho_spada, interpolate_scattered
 export download_3dalps, download_3dalps_tr, alps3d_on_grid, temperature_3dalps
 export read_morcles, MorclesModel, MORCLES_UNITS, morcles_unit_at

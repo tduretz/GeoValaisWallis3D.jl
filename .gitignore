@@ -20,3 +20,4 @@ Manifest.toml
 # full-resolution PNG of the paper figure (the JPEG is committed)
 /figures/sierre1946/figure1.png
 /figures/population/population.png
+/figures/tectonics/*.png
