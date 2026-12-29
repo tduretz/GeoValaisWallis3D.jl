@@ -3,10 +3,12 @@
 #     julia --project=figures figures/tectonics/make_simple_map.jl
 # Units (swisstopo Tectonic Map 1:500 000, `tectonic_map_on_grid`) grouped by palaeogeographic origin:
 #   European margin   Helvetic (with the external massifs), Lepontic, the Molasse;
-#   Valais ocean      Lower Penninic (Sion–Courmayeur zone and its Prealpine flysch);
+#   Valaisan units    Lower Penninic (Sion–Courmayeur zone and its Prealpine flysch);
 #   Briançonnais      Middle Penninic (Siviez-Mischabel, Mont Fort, Monte Rosa as mapped by swisstopo, Préalpes Médianes);
 #   Piemont–Liguria   Upper Penninic (Tsaté, Zermatt–Saas; the Simme/Gets/Dranses/Sarine nappes of the Prealps);
 #   Adria             "Salassic" (Dent Blanche, Mont Mary, Sesia) and South Alpine.
+# The Quaternary fill thicker than 20 m (swissBEDROCK, and the synthetic fill of the Rhône valley downstream of its
+# end) is drawn as Quaternary: the tectonic map continues the bedrock units under the valley floors.
 # Faults: the lines of kind "Fault" and "Major fault" (`fault_traces`); the map gives no kinematics. Kinematics drawn:
 #   Rhône fault, dextral strike-slip (Hubbard & Mancktelow 1992; Steck 1984);
 #   Simplon fault, low-angle normal fault, top to the SW (Mancktelow 1985, 1992; Grosjean et al. 2004);
@@ -32,7 +34,7 @@ set_theme!(fontsize = 9, Axis = (titlefont = :regular, xgridvisible = false, ygr
 
 # --------------------------------------------------------------------------------------------------------- settings
 const DX = 0.25
-const GROUPS = [("European margin", "#9db9d8"), ("Valais ocean", "#a9d6c4"), ("Briançonnais", "#f0d27c"),
+const GROUPS = [("European margin", "#9db9d8"), ("Valaisan units", "#a9d6c4"), ("Briançonnais", "#f0d27c"),
                 ("Piemont–Liguria ocean", "#5fae9c"), ("Adria", "#e3876a")]
 function group(l1, l2)
     l1 in ("Helvetic", "Lepontic", "Detached North Alpine Foreland") && return 1
@@ -54,6 +56,11 @@ x, y, topo = fetch_topography(R; dx = DX)
 T = tectonic_map_on_grid(x, y)
 G = [T.level1[I] == 0 ? 0 : T.names_unit[T.unit[I]] in KLIPPEN ? 6 :
      group(T.names1[T.level1[I]], T.names2[T.level2[I]]) for I in CartesianIndices(T.level1)]
+# the Quaternary fill (swissBEDROCK, and the synthetic fill where it ends) thicker than QMIN is drawn as Quaternary
+const QMIN = 0.02
+q = replace(fetch_swissbedrock(R; dx = DX)[4], NaN => 0.0)
+q = max.(q, replace(synthetic_quaternary_fill(x, y), NaN => 0.0))
+G[q .> QMIN] .= 0
 VS = Set(fetch_census_population().bfs)                                # the communes of the Valais
 canton = [g in VS for g in communes_on_grid(x, y)]
 F = fault_traces(R)
@@ -116,14 +123,19 @@ function polylines(mask; inside = true)
     return e, n
 end
 # a pair of arrows of azimuth `a` pointing at each other across the canton: on the line through (e, n), their heads
-# just outside the canton boundary; returns the tails
-function shortening!(ax, e, n, a; len = 10.0, gap = 1.5, color = :black, lw = 3.0, head = 3.0)
+# just outside the canton boundary; `shift` moves and `gap` sets the gap to the boundary of the
+# NW (first) and SE (second) arrow; returns the tails
+function shortening!(ax, e0, n0, a; len = 10.0, gap = (1.5, 1.5), color = :black, lw = 3.0, head = 3.0,
+                     shift = ((0.0, 0.0), (0.0, 0.0)), clear = 4.0)
     u = (sind(a), cosd(a)); v = (u[2], -u[1])
     tails = Point2f[]
-    for s in (-1, 1)
+    for (s, sh, g) in zip((-1, 1), shift, gap)
+        e, n = e0 + sh[1], n0 + sh[2]
         d = 0.0
-        while inc(e + s * d * u[1], n + s * d * u[2]) || d < 3; d += 0.25; end   # the canton boundary
-        tipp = (e + s * (d + gap) * u[1], n + s * (d + gap) * u[2])
+        # the canton boundary: the line stays outside the canton for the next `clear` km
+        out(d) = !any(inc(e + s * t * u[1], n + s * t * u[2]) for t in d:0.25:d+clear)
+        while !out(d) || d < 3; d += 0.25; end
+        tipp = (e + s * (d + g) * u[1], n + s * (d + g) * u[2])
         tail = (tipp[1] + s * len * u[1], tipp[2] + s * len * u[2])
         base = (tipp[1] + s * head * u[1], tipp[2] + s * head * u[2])
         lines!(ax, [tail[1], base[1]], [tail[2], base[2]]; color, linewidth = lw)
@@ -218,11 +230,11 @@ text!(ax, 2616.5, 1167.5; text = "today: dextral strike-slip", fontsize = 7, fon
 # day (P axes; offset to the SW)
 ic = findall(canton); C = (mean(x[I[1]] for I in ic), mean(y[I[2]] for I in ic))
 nrm(a) = (sind(a + 90), cosd(a + 90))                                  # to the NE of a NW–SE line
-o = nrm(short); tA = shortening!(ax, C[1] + 4o[1], C[2] + 4o[2], short)
+o = nrm(short); tA = shortening!(ax, C[1] + 4o[1], C[2] + 4o[2], short; shift = ((0.0, 2.0), (0.0, 0.0)), gap = (3.0, 1.5))
 o = nrm(pmean); tP = shortening!(ax, C[1] - 4o[1], C[2] - 4o[2], pmean; color = :grey35, lw = 2.2, head = 2.6, len = 8.0)
 text!(ax, tA[2][1] + 1.0, tA[2][2] - 0.5; text = @sprintf("Alpine shortening\nN%03.0f°E", short), fontsize = 7.5,
       align = (:left, :top), glowcolor = (:white, 0.85), glowwidth = 1.5)
-text!(ax, tP[1][1] - 1.0, tP[1][2] + 0.5; text = @sprintf("present-day P axis\nN%03.0f°E", pmean), fontsize = 7.5,
+text!(ax, tP[1][1] - 3.0, tP[1][2] + 3.0; text = @sprintf("present-day P axis\nN%03.0f°E", pmean), fontsize = 7.5,
       align = (:right, :bottom), color = :grey25, glowcolor = (:white, 0.85), glowwidth = 1.5)
 text!(ax, 2667.0, 1097.0; text = "ADRIA", fontsize = 9, font = :bold, align = (:center, :center), color = :grey15)
 text!(ax, 2652.0, 1166.0; text = "EUROPE", fontsize = 9, font = :bold, align = (:center, :center), color = :grey15)

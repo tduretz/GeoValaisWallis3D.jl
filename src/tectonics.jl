@@ -45,10 +45,17 @@ function _rasterize(path, layer, x, y, burnopts)
     # layer = nothing: the features are selected by an -sql option in `burnopts`
     opts = string.([(isnothing(layer) ? [] : ["-l", layer])..., burnopts..., "-te", te..., "-ts", length(x), length(y),
                     "-ot", "Int32", "-init", 0, "-of", "GTiff"])
+    burn(ds) = AG.gdalrasterize(ds, opts; dest = "/vsimem/raster_$(something(layer, "sql")).tif") do r
+        a = Int.(AG.read(AG.getband(r, 1)))   # (nx, ny), north -> south
+        return reverse(a, dims = 2)
+    end
     AG.read(path) do ds
-        AG.gdalrasterize(ds, opts; dest = "/vsimem/raster_$(something(layer, "sql")).tif") do r
-            a = Int.(AG.read(AG.getband(r, 1)))   # (nx, ny), north -> south
-            return reverse(a, dims = 2)
+        isnothing(layer) && return burn(ds)
+        # gdal_rasterize silently skips curved geometries (MultiSurface, CurvePolygon: e.g. 46 polygons of the
+        # tectonic map, among them the Aiguilles Rouges Massif and the Ferret Slice): linearise the layer first
+        AG.gdalvectortranslate([ds], ["-nlt", "CONVERT_TO_LINEAR", "-f", "GPKG", layer];
+                               dest = "/vsimem/linear_$(layer).gpkg") do lin
+            burn(lin)
         end
     end
 end
