@@ -29,11 +29,19 @@ Pages = ["topography.jl", "bedrock.jl", "glaciers_lakes.jl"]
 Private = false
 ```
 
+## LGM ice
+
+```@autodocs
+Modules = [GeoValaisWallis3D]
+Pages = ["lgm.jl"]
+Private = false
+```
+
 ## Geology and crust
 
 ```@autodocs
 Modules = [GeoValaisWallis3D]
-Pages = ["tectonics.jl", "moho.jl", "alps3d.jl", "morcles.jl"]
+Pages = ["tectonics.jl", "structures.jl", "moho.jl", "alps3d.jl", "morcles.jl"]
 Private = false
 ```
 

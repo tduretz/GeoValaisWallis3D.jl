@@ -81,7 +81,8 @@ It is a simple version of them, for a model that is mostly layered:
   Inside the Morcles model, upper crust and consolidated sediments may alternate, because the nappes are folded. In STM
   terms, Morcles is a set of lower-order units nested in two higher-order ones.
 
-Not taken from STM: conformable or unconformable boundaries (no foliation data in the model) and Structural Domains
+Not taken from STM: conformable or unconformable boundaries (the bedding and schistosity of GeoCover are available as
+points, [`geocover_planes`](@ref), but do not orient the units of the model) and Structural Domains
 (e.g. fault damage zones as volumes).
 
 ## Fields

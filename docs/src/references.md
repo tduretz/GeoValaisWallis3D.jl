@@ -1,5 +1,8 @@
 # References
 
+- Bini, A., Buoncristiani, J.-F., Couterrand, S., Ellwanger, D., Felber, M., Florineth, D., Graf, H. R., Keller, O.,
+  Kelly, M., Schlüchter, C., Schoeneich, P. (2009). *Die Schweiz während des letzteiszeitlichen Maximums (LGM)*,
+  1:500 000. Bundesamt für Landestopografie swisstopo, Wabern.
 - Diehl, T., Husen, S., Kissling, E., Deichmann, N. (2009). High-resolution 3-D P-wave model of the Alpine crust.
   *Geophys. J. Int.* 179(2), 1133–1147, doi:10.1111/j.1365-246X.2009.04331.x.
 - Fäh, D., et al. (2011). ECOS-09 Earthquake Catalogue of Switzerland, Release 2011. Swiss Seismological Service, ETH
@@ -11,12 +14,17 @@
   distribution of all Swiss glaciers based on extended ground-penetrating radar data and glaciological modeling.
   *J. Glaciol.* 67(266), 1074–1092, doi:10.1017/jog.2021.55. Data: Swiss Glacier Thickness – Release 2020,
   doi:10.3929/ethz-b-000434697.
+- Kelly, M. A., Buoncristiani, J.-F., Schlüchter, C. (2004). A reconstruction of the last glacial maximum (LGM)
+  ice-surface geometry in the western Swiss Alps and contiguous Alpine regions in Italy and France. *Eclogae Geol.
+  Helv.* 97(1), 57–75, doi:10.1007/s00015-004-1109-6.
 - Li, Y., Oldenburg, D. W. (1998). 3-D inversion of gravity data. *Geophysics* 63(1), 109–119, doi:10.1190/1.1444302.
 - Monti, R., Hussain, W., Monopoli, B., Herwegh, M., Drvoderić, S., Furlan, M., Musso Piantelli, F., Dal Piaz, G.,
   Bistacchi, A. (2026). The Structural Topology Model: a topology–ontology framework for assigning geological legends
   in 3D and 2D geomodelling. *EGUsphere* [preprint], doi:10.5194/egusphere-2026-5626.
 - Nagy, D., Papp, G., Benedek, J. (2000). The gravitational potential and its derivatives for the prism. *J. Geod.*
   74(7–8), 552–560, doi:10.1007/s001900000116.
+- Porter, S. C., Orombelli, G. (1982). Late-glacial ice advances in the western Italian Alps. *Boreas* 11(2),
+  125–140, doi:10.1111/j.1502-3885.1982.tb00530.x.
 - Roten, D., Fäh, D., Cornou, C., Giardini, D. (2006). Two-dimensional resonances in Alpine valleys identified from
   ambient vibration wavefields. *Geophys. J. Int.* 165(3), 889–905, doi:10.1111/j.1365-246X.2006.02935.x.
 - Roten, D., Fäh, D., Olsen, K. B., Giardini, D. (2008). A comparison of observed and simulated site response in the

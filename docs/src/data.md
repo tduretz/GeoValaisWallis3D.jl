@@ -1,13 +1,16 @@
 # Data sources
 
 The model brings together these open data sets. They are downloaded on first use (see [Input data](@ref)); no data
-files are stored in the repository.
+files are stored in the repository, except the trimline table of Kelly et al. (2004), which exists only in print.
 
 | Component | Dataset | Source / licence | In the package |
 |:---|:---|:---|:---|
 | Topography | swissALTIRegio (10 m DEM) — Valais window read over HTTP | swisstopo, [data.geo.admin.ch](https://data.geo.admin.ch/browser/index.html#/collections/ch.swisstopo.swissaltiregio), OGD | [`fetch_topography`](@ref) |
 | Quaternary deposits | swissBEDROCK3D (release 15 Oct 2026): bedrock elevation, thickness of unconsolidated deposits (10 m) | swisstopo, [swissBEDROCK](https://www.swisstopo.admin.ch/en/3d-swissbedrock-en), OGD | [`fetch_swissbedrock`](@ref); no data east of Visp: [`synthetic_quaternary_fill`](@ref) (phase 9) |
 | Surface geology | Tectonic Map of Switzerland 1:500 000 | swisstopo, `ch.swisstopo.geologie-tektonische_karte`, OGD | [`download_tectonic_map`](@ref), [`tectonic_map_on_grid`](@ref) |
+| Planar structures | GeoCover (Geological Atlas of Switzerland 1:25 000, vector data): bedding, schistosity, fault and dyke orientations, the sheets that meet the region | swisstopo, [data.geo.admin.ch](https://data.geo.admin.ch/browser/index.html#/collections/ch.swisstopo.geologie-geocover), OGD | [`download_geocover`](@ref), [`geocover_planes`](@ref) |
+| LGM ice | Die Schweiz während des letzteiszeitlichen Maximums (LGM) 1:500 000: ice surface in 200 m bands | Bini et al. (2009), swisstopo, `ch.swisstopo.geologie-eiszeit-lgm`, OGD | [`download_lgm_bini`](@ref), [`lgm_bini_on_grid`](@ref) |
+| LGM trimlines | 175 trimline elevations, western Swiss Alps (Table 1), **shipped with the package** (`assets/kelly2004_trimlines.csv`) | Kelly et al. (2004), [doi:10.1007/s00015-004-1109-6](https://doi.org/10.1007/s00015-004-1109-6) | [`read_trimlines_kelly2004`](@ref), [`lgm_surface_kelly`](@ref) |
 | Crustal layers, density | 3D-ALPS (20 km grid): sediments, upper/lower crust, lithospheric mantle | Spooner et al. (2019), [doi:10.5880/GFZ.4.5.2019.004](https://doi.org/10.5880/GFZ.4.5.2019.004), CC BY 4.0 | [`download_3dalps`](@ref), [`alps3d_on_grid`](@ref) |
 | Temperature | 3D-ALPS-TR steady-state thermal model | Spooner et al. (2020), [doi:10.5880/GFZ.4.5.2020.007](https://doi.org/10.5880/GFZ.4.5.2020.007), CC BY 4.0 | [`download_3dalps_tr`](@ref), [`temperature_3dalps`](@ref) |
 | Moho | European and Adriatic Moho (5 km grid) | Spada et al. (2013, GJI) | [`download_moho_spada`](@ref), [`read_moho_spada`](@ref) |
@@ -22,4 +25,4 @@ files are stored in the repository.
 
 The swisstopo **swissAlps3D (SA3D)** model is not yet publicly downloadable (2026); it can be added when released.
 
-The data sets are shown in pictures on the pages of the [model](model.md), [geology](geology.md), [gravity](gravity.md), [seismicity](seismicity.md), [population](population.md) and [subsoil classes](subsoil.md). The full references are in [References](references.md).
+The data sets are shown in pictures on the pages of the [model](model.md), [geology](geology.md), [LGM ice](glaciation.md), [gravity](gravity.md), [seismicity](seismicity.md), [population](population.md) and [subsoil classes](subsoil.md). The full references are in [References](references.md).
