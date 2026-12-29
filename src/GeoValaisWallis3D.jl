@@ -7,6 +7,8 @@ from the surface down to the Moho, based on GeophysicalModelGenerator.jl.
 Data sources
 - Topography: swisstopo swissALTIRegio (10 m DEM, LV95), https://map.geo.admin.ch
 - Surface tectonics: swisstopo Tectonic Map of Switzerland 1:500 000
+- Bedding, schistosity, faults and dykes measured in the field: swisstopo GeoCover (Geological Atlas 1:25 000)
+- LGM ice surface: swisstopo LGM map 1:500 000 (Bini et al. 2009); trimlines of Kelly et al. (2004, Eclogae)
 - Quaternary deposits: swisstopo swissBEDROCK (bedrock elevation / thickness of unconsolidated deposits)
 - Crustal layers & densities: 3D-ALPS (Spooner et al. 2019); temperature: 3D-ALPS-TR (Spooner et al. 2020)
 - Moho: Spada et al. (2013, GJI) Western Alps Moho maps (European + Adriatic Moho)
@@ -39,7 +41,9 @@ export fetch_seismicity, fetch_macroseismic, fetch_focal_mechanisms, read_focal_
 export fault_vectors, pt_axes, beachball
 export fetch_census_population, commune_boundaries, communes_on_grid, fetch_statpop, fetch_buildings
 export download_glacier_beds, fetch_glacier_bed, fetch_lake_bathymetry, ice_water_thickness
+export download_lgm_bini, lgm_bini_on_grid, read_trimlines_kelly2004, lgm_surface_kelly, lgm_maps, write_lgm_paraview
 export download_tectonic_map, tectonic_map_on_grid, TectonicMap, fault_traces
+export PLANE_KINDS, download_geocover, geocover_planes, plane_vectors, write_planes_paraview
 export download_moho_spada, read_moho_spada, interpolate_scattered
 export download_3dalps, download_3dalps_tr, alps3d_on_grid, temperature_3dalps
 export read_morcles, MorclesModel, MORCLES_UNITS, morcles_unit_at
@@ -69,6 +73,8 @@ include("topography.jl")
 include("bedrock.jl")
 include("glaciers_lakes.jl")
 include("tectonics.jl")
+include("structures.jl")
+include("lgm.jl")
 include("moho.jl")
 include("alps3d.jl")
 include("morcles.jl")

@@ -24,6 +24,33 @@ using Test, Statistics
         @test isnan(out[1])
     end
 
+    @testset "LGM: trimlines of Kelly et al. (2004)" begin
+        t = read_trimlines_kelly2004()
+        @test length(t.id) == 175 && t.id == 1:175
+        @test all(2.0 .<= t.z .<= 3.2)
+        @test all(2550 .<= t.E .<= 2670) && all(1069 .<= t.N .<= 1152)
+        @test count(==("PO"), t.flag) == 8
+        # Pointe d'Otemma (S), LV03 596800 / 86925, 2880 m
+        k = findfirst(==("Pointe d'Otemma (S)"), t.location)
+        @test t.E[k] ≈ 2596.8 && t.N[k] ≈ 1086.925 && t.z[k] ≈ 2.88
+        # a constant trimline field gives a constant surface where it is defined, NaN far away
+        c = (; t..., z = fill(2.5, length(t.z)))
+        s = lgm_surface_kelly([2600.0, 2400.0], [1090.0]; trimlines = c)
+        @test s[1] ≈ 2.5 && isnan(s[2])
+        s = lgm_surface_kelly([2596.8], [1086.925])
+        @test 2.7 < s[1] < 2.9
+    end
+
+    @testset "plane vectors" begin
+        p, d = plane_vectors(90.0, 30.0)                     # dipping 30° to the east
+        @test all(isapprox.(d, (cosd(30), 0.0, -sind(30)); atol = 1e-12))
+        @test all(isapprox.(p, (sind(30), 0.0, cosd(30)); atol = 1e-12))
+        for (a, b) in ((0.0, 0.0), (217.0, 64.0), (359.0, 90.0))
+            p, d = plane_vectors(a, b)
+            @test isapprox(sum(p .* d), 0.0; atol = 1e-12) && sum(abs2, p) ≈ 1 && sum(abs2, d) ≈ 1 && p[3] >= 0
+        end
+    end
+
     @testset "refined vertical levels" begin
         z = refined_levels(-70.0, 5.0; fine = (-0.6, 1.6), dz_fine = 0.025, dz_max_up = 0.25, dz_max_down = 2.0)
         @test issorted(z) && z[1] ≈ -70.0 && z[end] ≈ 5.0
