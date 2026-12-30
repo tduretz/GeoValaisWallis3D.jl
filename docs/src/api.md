@@ -69,7 +69,7 @@ Private = false
 
 ```@autodocs
 Modules = [GeoValaisWallis3D]
-Pages = ["gravity.jl"]
+Pages = ["gravity.jl", "isostasy.jl"]
 Private = false
 ```
 

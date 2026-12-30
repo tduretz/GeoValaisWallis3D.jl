@@ -51,6 +51,26 @@ using Test, Statistics
         end
     end
 
+    @testset "flexural isostasy" begin
+        dx = 2.0; n = 128; G = 6.674e-11
+        # a uniform load is compensated locally whatever the plate: the Airy root
+        for Te in (0.0, 30.0)
+            @test all(isapprox.(flexural_root(fill(1.5, n, n), dx; Te = Te), 2670 / 400 * 1.5; rtol = 1e-10))
+        end
+        # at sea the load is the rock-equivalent depth
+        @test all(isapprox.(flexural_root(fill(-2.0, n, n), dx; Te = 0.0), -2.0 * (2670 - 1030) / 400; rtol = 1e-10))
+        # a sinusoidal load (even about the edges, so that the mirrored grid is periodic) is damped by 1/(1 + D k⁴/Δρg)
+        xs = ((1:n) .- 0.5) .* dx; k = 4π / (n * dx)                       # 2 wavelengths over the grid
+        z = repeat(cos.(k .* xs), 1, n)
+        Te = 20.0; D = 1e11 * (Te * 1e3)^3 / (12 * (1 - 0.25^2)); phi = 1 / (1 + D * (k / 1e3)^4 / (400 * 9.81))
+        @test maximum(abs, flexural_root(2 .+ z, dx; Te = Te) .- (2670 / 400) .* (2 .+ phi .* z)) < 1e-8   # on land
+        # Parker: a uniform root is the Bouguer slab; a small sinusoid decays as exp(−k z0)
+        @test all(isapprox.(parker_gz(fill(5.0, n, n), dx; drho = 400.0, z0 = 32.0), -2π * G * 400 * 5e3 * 1e5; rtol = 1e-10))
+        a = 0.01; amp = 2π * G * 400 * a * 1e3 * 1e5
+        g = parker_gz(a .* z, dx; drho = 400.0, z0 = 32.0)
+        @test maximum(abs, g .+ amp * exp(-k * 32) .* z) < 1e-3 * amp
+    end
+
     @testset "refined vertical levels" begin
         z = refined_levels(-70.0, 5.0; fine = (-0.6, 1.6), dz_fine = 0.025, dz_max_up = 0.25, dz_max_down = 2.0)
         @test issorted(z) && z[1] ≈ -70.0 && z[end] ≈ 5.0
