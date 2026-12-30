@@ -15,6 +15,7 @@ Data sources
 - Nappe de Morcles 3D geological model (Thornton et al. 2018, Sci. Data)
 - Gravity: swisstopo Gravimetric Atlas 1:100 000 (Bouguer anomalies), Gravimetric Map 1:500 000,
   National Gravity Network LSN2004 (absolute gravity)
+- Regional relief for the flexural isostatic residual: SRTM15+ 1' (Tozer et al. 2019), GMT data server
 - Seismic subsoil classes (SIA 261): BAFU national map, including the Valais 1:25 000 maps (CREALP)
 - Seismicity: SED earthquake catalogue (FDSN; ECOS historical events); focal mechanisms of Truttmann et al. (2023)
 
@@ -33,6 +34,7 @@ using Serialization: serialize, deserialize
 using LinearAlgebra, Statistics
 using Krylov: lsqr
 using LinearMaps: LinearMap
+import FFTW
 
 export ValaisRegion, valais_region, datadir
 export lv95_to_lonlat, lonlat_to_lv95
@@ -53,6 +55,7 @@ export build_valais_model, valais_model_maps, valais_model_block, model_interfac
 export column_units, interface_contacts, MESHED_INTERFACES, check_phase_order, wedge_base
 export fetch_gravity_atlas, fetch_bouguer_500k, fetch_gravity_network
 export topographic_attraction, gravity_maps, write_gravity_paraview, model_gravity, upward_continue
+export download_relief_srtm15, fetch_regional_relief, flexural_root, parker_gz, isostatic_residual, write_isostasy_paraview
 export density_on_grid, bouguer_contrast, invert_density, interpolate_nodes
 export SUBSOIL_CLASSES, download_subsoil_classes, subsoil_release, subsoil_classes_on_grid, subsoil_map, write_subsoil_paraview
 export download_spectral_microzonation, spectral_microzonation_on_grid
@@ -82,6 +85,7 @@ include("grid.jl")
 include("velocity.jl")
 include("model.jl")
 include("gravity.jl")
+include("isostasy.jl")
 include("subsoil.jl")
 include("curvilinear.jl")
 include("seismicity.jl")

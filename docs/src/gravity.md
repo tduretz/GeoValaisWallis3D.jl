@@ -44,6 +44,59 @@ The GMG grids are flat, while the package accounts for the curvature of the Eart
 
 ![Gravity](figures/curvilinear/gravity.jpg)
 
+## Isostatic residual
+
+```bash
+julia --project=figures -t auto figures/isostasy/make_figure.jl    # a few minutes, after a 2.5 MB download
+```
+
+The topography of the Alps is held up by a crustal root, but only at long wavelengths: published effective elastic
+thicknesses for the Alps range from about 20 km (Lyon-Caen & Molnar 1989) to 30–40 km (Macario et al. 1995; Pfiffner
+et al. 2002). The plate spreads the load over several hundred km, much farther than the model box. [`isostatic_residual`](@ref)
+therefore works in three steps:
+
+1. **Load.** [`fetch_regional_relief`](@ref) puts the SRTM15+ relief (Tozer et al. 2019, 1′, one tile of the GMT data
+   server) on an LV95 grid 300 km beyond the region, at 2 km. The load has the reduction density of the Swiss Bouguer
+   anomalies (2670 kg/m³); at sea, the depth is converted to an equivalent rock load.
+2. **Root.** [`flexural_root`](@ref) gives the deflection of the Moho under that load for a thin elastic plate,
+   w(k) = (ρ_c/Δρ) h(k) / (1 + D k⁴/(Δρ g)), with D = E Tₑ³/12(1 − ν²), Δρ = 400 kg/m³ between mantle and crust,
+   E = 10¹¹ Pa and ν = 0.25. Tₑ = 0 gives Airy isostasy.
+3. **Gravity of the root.** [`parker_gz`](@ref) sums Parker's (1973) series (4 terms) for the attraction at sea level
+   of the deflected Moho, relative to a flat reference Moho at z₀ = 32 km.
+
+`residual = bouguer − groot` on the model grid, from the atlas points (`residual`) and from the 1:500 000 contours
+(`residual500k`). The result also gives `moho_flex`, the Moho that the flexure predicts, next to the European Moho of
+Spada et al. (2013), `moho_spada`. [`write_isostasy_paraview`](@ref) writes `valais_isostasy.vts` (surface, with
+`Bouguer_mGal`, `RootGravity_mGal`, `IsostaticResidual_mGal`, …) and `valais_moho_flexural.vts` (the predicted Moho
+at its depth, with `MohoFlexural_km`, `MohoSpada_km`, `FlexuralMinusSpada_km`).
+
+| Tₑ [km] | root gravity, mean [mGal] | residual, mean ± sd [mGal] | Spada − flexural Moho depth, mean (rms) [km] |
+|:---|:---|:---|:---|
+| 0 (Airy) | −140 | +10 ± 29 | −1.1 (6.1) |
+| 10 | −130 | +1 ± 32 | +1.3 (5.0) |
+| 20 | −117 | −13 ± 35 | +3.0 (5.7) |
+| 30 | −103 | −27 ± 35 | +4.3 (6.5) |
+| 40 | −91 | −39 ± 36 | +5.4 (7.3) |
+
+(Bouguer anomaly from the atlas points: mean −130 mGal over the region.)
+
+- **The root is smooth.** For Tₑ = 20–40 km, its attraction varies by less than 25 mGal across the region, and the
+  predicted Moho stays at 37–41 km depth. Most of the structure in the Bouguer anomaly is therefore not the isostatic
+  root of the present topography.
+- **More root than the topography supports.** For the published Tₑ, the residual is negative (−13 to −39 mGal) and the
+  Spada Moho lies 3–5 km below the flexural one on average, up to ~15 km in the south-east, where the European Moho
+  plunges under the Adriatic plate. The root is held down by more than the topography, as Lyon-Caen & Molnar (1989)
+  concluded for the whole belt (loads in the plate, such as the pull of the slab). Airy isostasy fits the Spada Moho
+  on average (−1 km, rms 6 km): the deep European Moho of the Valais and the high topography happen to balance
+  locally, but a plate this rigid cannot produce that balance from the topography alone.
+- **Ivrea body.** The residual reaches +150 mGal in the south-east corner: the dense Ivrea body, which neither the
+  topography nor the Moho accounts for.
+- **Trade-offs.** z₀ and Δρ shift the mean of the residual and of the predicted Moho together; the spatial pattern
+  and the conclusions above do not depend on them. The anomalies are computed at sea level, not at the station
+  heights (an upward continuation of 1–3 km over sources 30–60 km deep changes them by a few %).
+
+![Isostatic residual](figures/isostasy/isostasy.jpg)
+
 ## Density inversion
 
 GeophysicalModelGenerator ≥ 0.10.1 provides the adjoint of its gravity code (`voxel_grav_adjoint`), and

@@ -18,11 +18,19 @@
   ice-surface geometry in the western Swiss Alps and contiguous Alpine regions in Italy and France. *Eclogae Geol.
   Helv.* 97(1), 57–75, doi:10.1007/s00015-004-1109-6.
 - Li, Y., Oldenburg, D. W. (1998). 3-D inversion of gravity data. *Geophysics* 63(1), 109–119, doi:10.1190/1.1444302.
+- Lyon-Caen, H., Molnar, P. (1989). Constraints on the deep structure and dynamic processes beneath the Alps and
+  adjacent regions from an analysis of gravity anomalies. *Geophys. J. Int.* 99, 19–32.
+- Macario, A., Malinverno, A., Haxby, W. F. (1995). On the robustness of elastic thickness estimates obtained using
+  the coherence method. *J. Geophys. Res.* 100(B8), 15163–15172, doi:10.1029/95JB00980.
 - Monti, R., Hussain, W., Monopoli, B., Herwegh, M., Drvoderić, S., Furlan, M., Musso Piantelli, F., Dal Piaz, G.,
   Bistacchi, A. (2026). The Structural Topology Model: a topology–ontology framework for assigning geological legends
   in 3D and 2D geomodelling. *EGUsphere* [preprint], doi:10.5194/egusphere-2026-5626.
 - Nagy, D., Papp, G., Benedek, J. (2000). The gravitational potential and its derivatives for the prism. *J. Geod.*
   74(7–8), 552–560, doi:10.1007/s001900000116.
+- Parker, R. L. (1973). The rapid calculation of potential anomalies. *Geophys. J. R. Astron. Soc.* 31(4), 447–455,
+  doi:10.1111/j.1365-246X.1973.tb06513.x.
+- Pfiffner, O. A., Schlunegger, F., Buiter, S. J. H. (2002). The Swiss Alps and their peripheral foreland basin:
+  stratigraphic response to deep crustal processes. *Tectonics* 21(2), 1009, doi:10.1029/2000TC900039.
 - Porter, S. C., Orombelli, G. (1982). Late-glacial ice advances in the western Italian Alps. *Boreas* 11(2),
   125–140, doi:10.1111/j.1502-3885.1982.tb00530.x.
 - Roten, D., Fäh, D., Cornou, C., Giardini, D. (2006). Two-dimensional resonances in Alpine valleys identified from
@@ -36,6 +44,8 @@
 - Spooner, C., Scheck-Wenderoth, M., Cacace, M., Anikiev, D. (2020). 3D-ALPS-TR. GFZ Data Services.
 - Thornton, J. M., Mariethoz, G., Brunner, P. (2018). A 3D geological model of a structurally complex Alpine region as
   a basis for interdisciplinary research. *Sci. Data* 5, 180238.
+- Tozer, B., Sandwell, D. T., Smith, W. H. F., Olson, C., Beale, J. R., Wessel, P. (2019). Global bathymetry and
+  topography at 15 arc sec: SRTM15+. *Earth Space Sci.* 6, 1847–1864, doi:10.1029/2019EA000658.
 - Truttmann, S., Diehl, T., Herwegh, M. (2023). Hypocenter-based 3D imaging of active faults: method and applications
   in the southwestern Swiss Alps. *J. Geophys. Res. Solid Earth* 128, e2023JB026352, doi:10.1029/2023JB026352.
   Data: doi:10.5281/zenodo.7855039.
